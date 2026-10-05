@@ -1,0 +1,188 @@
+/*
+ * Buttons: Bootstrap-style classes built on the design tokens.
+ *
+ *   <button class="btn btn-primary">Save</button>
+ *   <button class="btn btn-secondary btn-sm">Cancel</button>
+ *   <button class="btn btn-ghost btn-icon" aria-label="Delete"><svg …/></button>
+ *
+ * How it composes: `btn` reads --btn-* variables. Color variants only set color
+ * variables, sizes only set size variables, and shape modifiers (pill, icon,
+ * block) use their own override variables. No two classes write the same
+ * variable, so class order never matters and normal Tailwind classes (w-full,
+ * mt-2...) still apply on top.
+ *
+ * Icon-only buttons (`btn-icon`) must have an aria-label.
+ */
+
+@utility btn {
+  /* Defaults (medium size, neutral colors) are var() fallbacks, never declared
+     here, so size/variant classes are the only ones that set --btn-*. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  height: var(--btn-h, --theme(--spacing-control));
+  width: var(--btn-w, auto);
+  padding-inline: var(--btn-px-override, var(--btn-px, 1rem));
+  border: 1px solid var(--btn-border, transparent);
+  border-radius: var(--btn-radius-override, var(--btn-radius, 0.5rem));
+  background-color: var(--btn-bg, transparent);
+  color: var(--btn-fg, --theme(--color-ink));
+  box-shadow: var(--btn-shadow, none);
+  font-size: var(--btn-font-size, --theme(--text-control));
+  line-height: var(--btn-line-height, --theme(--text-control--line-height));
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: var(--btn-decoration, none);
+  text-underline-offset: 2px;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
+
+  & svg {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+  }
+
+  &:hover:where(:not(:disabled, [aria-disabled='true'])) {
+    background-color: var(--btn-hover-bg, var(--btn-bg, transparent));
+    border-color: var(--btn-hover-border, var(--btn-border, transparent));
+    color: var(--btn-hover-fg, var(--btn-fg, --theme(--color-ink)));
+    box-shadow: var(--btn-hover-shadow, var(--btn-shadow, none));
+    text-decoration: var(--btn-hover-decoration, var(--btn-decoration, none));
+  }
+
+  &:active:where(:not(:disabled, [aria-disabled='true'])) {
+    background-color: var(--btn-active-bg, var(--btn-hover-bg, var(--btn-bg, transparent)));
+  }
+
+  &:focus-visible {
+    outline: 2px solid --theme(--color-focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/* ---- Color variants ----------------------------------------------------- */
+
+@utility btn-primary {
+  --btn-bg: --theme(--color-accent);
+  --btn-fg: --theme(--color-on-accent);
+  --btn-shadow: --theme(--shadow-accent);
+  --btn-hover-bg: --theme(--color-accent-strong);
+  --btn-hover-shadow: --theme(--shadow-accent-hover);
+  --btn-active-bg: --theme(--color-accent-strong);
+}
+
+@utility btn-secondary {
+  --btn-bg: --theme(--color-field);
+  --btn-fg: --theme(--color-ink);
+  --btn-border: --theme(--color-line-strong);
+  --btn-hover-bg: --theme(--color-hover);
+  --btn-hover-border: --theme(--color-accent);
+  --btn-hover-fg: --theme(--color-accent-strong);
+  --btn-active-bg: --theme(--color-accent-soft);
+}
+
+@utility btn-ghost {
+  --btn-fg: --theme(--color-ink-muted);
+  --btn-hover-bg: --theme(--color-hover);
+  --btn-hover-fg: --theme(--color-accent-strong);
+  --btn-active-bg: --theme(--color-accent-soft);
+}
+
+/* Solid feedback buttons: <c> fill with <c>-soft text (pairs measured >= 4.5:1
+   in both modes). Hover shows the fill at 85% opacity, a subtle lighten/darken. */
+@utility btn-success {
+  --btn-bg: --theme(--color-success);
+  --btn-fg: --theme(--color-success-soft);
+  --btn-hover-bg: --theme(--color-success / 85%);
+}
+
+@utility btn-warning {
+  --btn-bg: --theme(--color-warning);
+  --btn-fg: --theme(--color-warning-soft);
+  --btn-hover-bg: --theme(--color-warning / 85%);
+}
+
+@utility btn-danger {
+  --btn-bg: --theme(--color-danger);
+  --btn-fg: --theme(--color-danger-soft);
+  --btn-hover-bg: --theme(--color-danger / 85%);
+}
+
+/* Outline variants: transparent fill, colored border + text, soft fill on hover. */
+@utility btn-outline-primary {
+  --btn-fg: --theme(--color-accent-strong);
+  --btn-border: --theme(--color-accent);
+  --btn-hover-bg: --theme(--color-accent-soft);
+}
+
+@utility btn-outline-success {
+  --btn-fg: --theme(--color-success);
+  --btn-border: --theme(--color-success-line);
+  --btn-hover-bg: --theme(--color-success-soft);
+}
+
+@utility btn-outline-warning {
+  --btn-fg: --theme(--color-warning);
+  --btn-border: --theme(--color-warning-line);
+  --btn-hover-bg: --theme(--color-warning-soft);
+}
+
+@utility btn-outline-danger {
+  --btn-fg: --theme(--color-danger);
+  --btn-border: --theme(--color-danger-line);
+  --btn-hover-bg: --theme(--color-danger-soft);
+}
+
+/* Looks like a link, keeps button size/alignment. */
+@utility btn-link {
+  --btn-fg: --theme(--color-accent-strong);
+  --btn-px-override: 0.25rem;
+  --btn-hover-decoration: underline;
+}
+
+/* ---- Sizes ---------------------------------------------------------------- */
+
+@utility btn-sm {
+  --btn-h: --theme(--spacing-control-sm);
+  --btn-px: 0.625rem;
+  --btn-radius: 0.375rem;
+  --btn-font-size: --theme(--text-caption);
+  --btn-line-height: --theme(--text-caption--line-height);
+}
+
+@utility btn-lg {
+  --btn-h: --theme(--spacing-control-lg);
+  --btn-px: 1.25rem;
+  --btn-font-size: --theme(--text-body);
+  --btn-line-height: --theme(--text-body--line-height);
+}
+
+/* ---- Shapes --------------------------------------------------------------- */
+
+@utility btn-pill {
+  --btn-radius-override: 9999px;
+}
+
+/* Square icon-only button: width = height, no side padding. */
+@utility btn-icon {
+  --btn-w: var(--btn-h, --theme(--spacing-control));
+  --btn-px-override: 0px;
+}
+
+@utility btn-block {
+  --btn-w: 100%;
+}

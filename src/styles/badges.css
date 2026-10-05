@@ -1,0 +1,90 @@
+/*
+ * Badges: small status/count labels.
+ *
+ *   <span class="badge badge-success">Done</span>
+ *   <span class="badge badge-danger badge-solid">3</span>
+ *   <span class="badge badge-warning badge-dot">Medium</span>
+ *
+ * Color classes set --badge-c (text), --badge-soft (fill) and --badge-line
+ * (border). `badge-solid` swaps to a solid fill via override variables, so it
+ * works with any color class in any order. Status badges should say what they
+ * mean in text; color is never the only signal.
+ */
+
+@utility badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem var(--badge-px, 0.5rem);
+  border: 1px solid var(--badge-border-override, var(--badge-line, --theme(--color-line)));
+  border-radius: 9999px;
+  background-color: var(--badge-bg-override, var(--badge-soft, --theme(--color-field)));
+  color: var(--badge-fg-override, var(--badge-c, --theme(--color-ink-body)));
+  font-size: var(--badge-font-size, --theme(--text-micro));
+  line-height: var(--badge-line-height, --theme(--text-micro--line-height));
+  font-weight: 600;
+  letter-spacing: var(--badge-tracking, normal);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* ---- Colors ---------------------------------------------------------------- */
+
+@utility badge-neutral {
+  --badge-c: --theme(--color-ink-body);
+  --badge-soft: --theme(--color-field);
+  --badge-line: --theme(--color-line);
+}
+
+@utility badge-accent {
+  --badge-c: --theme(--color-accent-strong);
+  --badge-soft: --theme(--color-accent-soft);
+  --badge-line: --theme(--color-accent);
+}
+
+@utility badge-success {
+  --badge-c: --theme(--color-success);
+  --badge-soft: --theme(--color-success-soft);
+  --badge-line: --theme(--color-success-line);
+}
+
+@utility badge-warning {
+  --badge-c: --theme(--color-warning);
+  --badge-soft: --theme(--color-warning-soft);
+  --badge-line: --theme(--color-warning-line);
+}
+
+@utility badge-danger {
+  --badge-c: --theme(--color-danger);
+  --badge-soft: --theme(--color-danger-soft);
+  --badge-line: --theme(--color-danger-line);
+}
+
+/* ---- Modifiers --------------------------------------------------------------- */
+
+/* Solid fill in the badge's color, soft color as text. */
+@utility badge-solid {
+  --badge-bg-override: var(--badge-c, --theme(--color-ink-body));
+  --badge-fg-override: var(--badge-soft, --theme(--color-field));
+  --badge-border-override: var(--badge-c, --theme(--color-ink-body));
+}
+
+/* Leading dot in the text color, e.g. for status or priority. */
+@utility badge-dot {
+  &::before {
+    content: '';
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+    flex-shrink: 0;
+  }
+}
+
+/* The reference's tiny chip size (priority chips). */
+@utility badge-sm {
+  --badge-px: 0.375rem;
+  --badge-font-size: --theme(--text-badge);
+  --badge-line-height: --theme(--text-badge--line-height);
+  --badge-tracking: 0.05em;
+}
