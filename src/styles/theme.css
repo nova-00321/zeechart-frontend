@@ -12,8 +12,10 @@
 
 /* ===========================================================================
  * Typography + spacing (mode-invariant)
+ * `static`: always output these as CSS variables, even when no class uses them
+ * yet, so JS (charts, the token reference page) can read them.
  * ======================================================================== */
-@theme {
+@theme static {
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: ui-monospace, Menlo, Consolas, monospace;
 

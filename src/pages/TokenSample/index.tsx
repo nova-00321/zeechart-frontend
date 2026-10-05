@@ -1,92 +1,146 @@
-import { CHART_SERIES } from '../../theme/chart';
+import BadgesSection from './BadgesSection';
+import ButtonsSection from './ButtonsSection';
+import ColorTokens from './ColorTokens';
+import DropdownsSection from './DropdownsSection';
+import { Section, Specimen } from './Specimen';
+import { useThemeMode, type ThemeChoice } from './useThemeMode';
 
-const card =
-  'rounded-xl border border-line px-card-x py-card-y shadow-card transition-[box-shadow,border-color] duration-200 hover:border-line-strong hover:shadow-card-hover';
-const focusRing =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
+const NAV = [
+  { id: 'colors', label: 'Colors' },
+  { id: 'buttons', label: 'Buttons' },
+  { id: 'badges', label: 'Badges' },
+  { id: 'dropdowns', label: 'Dropdown' },
+  { id: 'other', label: 'Other' },
+];
 
+const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
+];
+
+// Design-system reference: color tokens with live values, and every shared
+// component with its component name, class names and a usage snippet.
 const TokenSample = () => {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 px-gutter py-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-title text-ink">
-          Zee<span className="text-seq-700">Chart</span>
-        </h1>
+  const { choice, setChoice, resolved } = useThemeMode();
 
-        {/* Hover menu: shows the floating-layer shadow (shadow-menu). */}
-        <div className="group relative">
-          <button
-            className={`h-control-sm cursor-pointer rounded-md px-2 text-control text-ink-muted transition-colors duration-150 hover:bg-hover hover:text-accent-strong ${focusRing}`}
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-50 border-b border-line bg-page/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-gutter py-2.5">
+          <h1 className="text-title text-ink">
+            Zee<span className="text-accent-strong">Chart</span>{' '}
+            <span className="text-body font-normal text-ink-muted">design tokens</span>
+          </h1>
+          <nav aria-label="Sections" className="flex flex-wrap gap-1">
+            {NAV.map((item) => (
+              <a key={item.id} href={`#${item.id}`} className="btn btn-sm btn-ghost">
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <div
+            role="group"
+            aria-label="Color mode"
+            className="ml-auto flex rounded-lg border border-line bg-field p-0.5"
           >
-            Menu ▾
-          </button>
-          <div className="invisible absolute right-0 z-20 mt-1 w-40 rounded-lg border border-line bg-elevated p-1 opacity-0 shadow-menu transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-            {['Save', 'Load', 'Export'].map((item) => (
+            {THEME_CHOICES.map((option) => (
               <button
-                key={item}
-                className={`w-full cursor-pointer rounded-md px-2.5 py-1.5 text-left text-body text-ink-body transition-colors duration-100 hover:bg-hover hover:text-ink ${focusRing}`}
+                key={option.value}
+                type="button"
+                aria-pressed={choice === option.value}
+                onClick={() => setChoice(option.value)}
+                className={`btn btn-sm ${choice === option.value ? 'btn-primary' : 'btn-ghost'}`}
               >
-                {item}
+                {option.label}
               </button>
             ))}
           </div>
         </div>
       </header>
 
-      <section className={`flex flex-col gap-3 bg-card ${card}`}>
-        <h2 className="section-label">New task</h2>
-        <label className="flex flex-col gap-1">
-          <span className="field-label">Task name</span>
-          <input
-            className="h-control rounded-lg border border-line-strong bg-field px-2.5 text-body text-ink transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-ink-muted hover:border-ink-faint focus:border-focus focus:ring-3 focus:ring-accent-soft"
-            placeholder="e.g. Design review"
-          />
-        </label>
-        <div className="flex gap-2">
-          <button
-            className={`h-control-lg cursor-pointer rounded-full bg-accent px-4 text-control font-semibold text-on-accent shadow-accent transition-[background-color,box-shadow] duration-150 hover:bg-accent-strong hover:shadow-accent-hover active:shadow-accent ${focusRing}`}
-          >
-            Add task
-          </button>
-          <button
-            className={`h-control cursor-pointer rounded-lg border border-line-strong bg-field px-4 text-control text-ink transition-colors duration-150 hover:border-accent hover:bg-hover hover:text-accent-strong active:bg-accent-soft ${focusRing}`}
-          >
-            Export
-          </button>
-        </div>
-      </section>
+      <main className="mx-auto flex max-w-6xl flex-col gap-12 px-gutter py-8">
+        <Section
+          id="colors"
+          title="Color tokens"
+          description={
+            <>
+              Every color token from <code className="font-mono">src/styles/theme.css</code>. Use
+              the name with any Tailwind color utility (<code className="font-mono">bg-</code>,{' '}
+              <code className="font-mono">text-</code>, <code className="font-mono">border-</code>,{' '}
+              <code className="font-mono">fill-</code>…). Click a name to copy it. Switch the mode
+              in the header to see the other values.
+            </>
+          }
+        >
+          <ColorTokens mode={resolved} />
+        </Section>
 
-      <section className={`flex flex-col gap-2 bg-card ${card}`}>
-        <h2 className="section-label">Feedback</h2>
-        <p className="rounded-lg border border-success-line bg-success-soft px-3 py-2 text-caption text-success">
-          ✓ Success: chart saved
-        </p>
-        <p className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-caption text-warning">
-          ! Warning: unsaved changes
-        </p>
-        <p className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-caption text-danger">
-          ✕ Error: export failed
-        </p>
-      </section>
+        <ButtonsSection />
+        <BadgesSection />
+        <DropdownsSection />
 
-      <section className={`flex flex-col gap-2 bg-chart-bg ${card}`}>
-        <h2 className="section-label">Chart series</h2>
-        <div className="flex gap-2">
-          {CHART_SERIES.map((color, i) => (
-            // Swatch with tooltip: shows shadow-tooltip.
-            <span key={color} className="group relative">
-              <span className="block size-control rounded-md" style={{ backgroundColor: color }} />
-              <span className="pointer-events-none absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 rounded-md bg-elevated px-2.5 py-1 text-caption whitespace-nowrap text-ink opacity-0 shadow-tooltip transition-opacity duration-150 group-hover:opacity-100">
-                chart-{i + 1}
-              </span>
-            </span>
-          ))}
-        </div>
-        <p className="mt-6 text-caption text-ink-muted">
-          Body text in <span className="text-ink-body">ink-body</span>, captions in ink-muted.
-        </p>
-      </section>
-    </main>
+        <Section
+          id="other"
+          title="Other patterns"
+          description="Patterns used today that aren't components yet."
+        >
+          <Specimen
+            title="Feedback messages"
+            component="<p>"
+            classes={[
+              'border-success-line bg-success-soft text-success',
+              'border-warning-line bg-warning-soft text-warning',
+              'border-danger-line bg-danger-soft text-danger',
+            ]}
+            note="Always start with an icon or word that states the meaning."
+          >
+            <div className="flex w-full flex-col gap-2">
+              <p className="rounded-lg border border-success-line bg-success-soft px-3 py-2 text-caption text-success">
+                ✓ Success: chart saved
+              </p>
+              <p className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-caption text-warning">
+                ! Warning: unsaved changes
+              </p>
+              <p className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-caption text-danger">
+                ✕ Error: export failed
+              </p>
+            </div>
+          </Specimen>
+
+          <Specimen
+            title="Text input (current style)"
+            component="<input>"
+            note="Will become an `input` utility class in the next round."
+          >
+            <label className="flex w-full max-w-sm flex-col gap-1">
+              <span className="field-label">Task name</span>
+              <input
+                className="h-control rounded-lg border border-line-strong bg-field px-2.5 text-body text-ink transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-ink-muted hover:border-ink-faint focus:border-focus focus:ring-3 focus:ring-accent-soft"
+                placeholder="e.g. Design review"
+              />
+            </label>
+          </Specimen>
+
+          <Specimen
+            title="Card & labels"
+            component="<section>"
+            classes={[
+              'rounded-xl border border-line bg-card px-card-x py-card-y shadow-card',
+              'section-label',
+              'field-label',
+            ]}
+          >
+            <section className="flex w-full max-w-sm flex-col gap-2 rounded-xl border border-line bg-card px-card-x py-card-y shadow-card">
+              <h4 className="section-label">Section label</h4>
+              <span className="field-label">Field label</span>
+              <p className="text-body text-ink-body">Body text in ink-body.</p>
+              <p className="text-caption text-ink-muted">Caption in ink-muted.</p>
+            </section>
+          </Specimen>
+        </Section>
+      </main>
+    </div>
   );
 };
 
