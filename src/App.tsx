@@ -12,7 +12,7 @@ function App() {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 px-gutter py-6">
       <header className="flex items-center justify-between">
         <h1 className="text-title text-ink">
-          Zee<span className="text-accent">Chart</span>
+          Zee<span className="text-seq-700">Chart</span>
         </h1>
 
         {/* Hover menu: shows the floating-layer shadow (shadow-menu). */}
