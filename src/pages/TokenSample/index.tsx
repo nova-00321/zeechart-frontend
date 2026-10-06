@@ -1,9 +1,12 @@
 import BadgesSection from './BadgesSection';
 import ButtonsSection from './ButtonsSection';
 import ColorTokens from './ColorTokens';
+import DatePickerSection from './DatePickerSection';
 import DropdownsSection from './DropdownsSection';
+import InputsSection from './InputsSection';
 import OverlaysSection from './OverlaysSection';
 import { Section, Specimen } from './Specimen';
+import TogglesSection from './TogglesSection';
 import { useThemeMode, type ThemeChoice } from './useThemeMode';
 
 const NAV = [
@@ -11,6 +14,9 @@ const NAV = [
   { id: 'buttons', label: 'Buttons' },
   { id: 'badges', label: 'Badges' },
   { id: 'dropdowns', label: 'Dropdown' },
+  { id: 'inputs', label: 'Input' },
+  { id: 'toggles', label: 'Toggle' },
+  { id: 'datepicker', label: 'Date pickers' },
   { id: 'overlays', label: 'Modal & Tooltip' },
   { id: 'other', label: 'Other' },
 ];
@@ -81,6 +87,9 @@ const TokenSample = () => {
         <ButtonsSection />
         <BadgesSection />
         <DropdownsSection />
+        <InputsSection />
+        <TogglesSection />
+        <DatePickerSection />
         <OverlaysSection />
 
         <Section
@@ -109,20 +118,6 @@ const TokenSample = () => {
                 ✕ Error: export failed
               </p>
             </div>
-          </Specimen>
-
-          <Specimen
-            title="Text input (current style)"
-            component="<input>"
-            note="Will become an `input` utility class in the next round."
-          >
-            <label className="flex w-full max-w-sm flex-col gap-1">
-              <span className="field-label">Task name</span>
-              <input
-                className="h-control rounded-lg border border-line-strong bg-field px-2.5 text-body text-ink transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-ink-muted hover:border-ink-faint focus:border-focus focus:ring-3 focus:ring-accent-soft"
-                placeholder="e.g. Design review"
-              />
-            </label>
           </Specimen>
 
           <Specimen

@@ -1,6 +1,7 @@
 /*
  * Floating layers: menus (Dropdown, Context menu; Select later), dialogs and
- * tooltips. z-index bands: menus 200 · dialogs 300 · tooltips 400.
+ * tooltips. z-index bands: menus 200 · dialogs 300 · tooltips 400 · popovers 3000
+ * (popovers sit above dialogs so a date picker works inside a Modal).
  * Styled through the data-* attributes Radix sets, so keyboard and mouse
  * highlighting look identical:
  *   data-highlighted  item under the pointer or keyboard focus
@@ -216,5 +217,21 @@
   .surface-dialog,
   .surface-tooltip {
     animation: none !important;
+  }
+}
+
+/* Popup panel for pickers (date now; color later). z-index 3000 = the
+   reference's band for date/color pickers. */
+@utility surface-popover {
+  z-index: 3000;
+  padding: 0.75rem;
+  border: 1px solid --theme(--color-line);
+  border-radius: 1rem;
+  background-color: --theme(--color-elevated);
+  box-shadow: --theme(--shadow-popover);
+  color: --theme(--color-ink-body);
+
+  &[data-state='open'] {
+    animation: zc-fade-in 120ms ease-out;
   }
 }
