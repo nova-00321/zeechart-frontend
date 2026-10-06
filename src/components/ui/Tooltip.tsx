@@ -36,7 +36,7 @@ function Tooltip({
   children,
   side = 'top',
   align = 'center',
-  delayDuration = 300,
+  delayDuration = 0,
   disabled = false,
   className = '',
 }: TooltipProps) {
