@@ -4,6 +4,7 @@ import ColorTokens from './ColorTokens';
 import DatePickerSection from './DatePickerSection';
 import DropdownsSection from './DropdownsSection';
 import InputsSection from './InputsSection';
+import OverlaysSection from './OverlaysSection';
 import { Section, Specimen } from './Specimen';
 import TogglesSection from './TogglesSection';
 import { useThemeMode, type ThemeChoice } from './useThemeMode';
@@ -16,6 +17,7 @@ const NAV = [
   { id: 'inputs', label: 'Input' },
   { id: 'toggles', label: 'Toggle' },
   { id: 'datepicker', label: 'Date pickers' },
+  { id: 'overlays', label: 'Modal & Tooltip' },
   { id: 'other', label: 'Other' },
 ];
 
@@ -88,6 +90,7 @@ const TokenSample = () => {
         <InputsSection />
         <TogglesSection />
         <DatePickerSection />
+        <OverlaysSection />
 
         <Section
           id="other"
