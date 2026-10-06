@@ -2,6 +2,7 @@ import BadgesSection from './BadgesSection';
 import ButtonsSection from './ButtonsSection';
 import ColorTokens from './ColorTokens';
 import DropdownsSection from './DropdownsSection';
+import OverlaysSection from './OverlaysSection';
 import { Section, Specimen } from './Specimen';
 import { useThemeMode, type ThemeChoice } from './useThemeMode';
 
@@ -10,6 +11,7 @@ const NAV = [
   { id: 'buttons', label: 'Buttons' },
   { id: 'badges', label: 'Badges' },
   { id: 'dropdowns', label: 'Dropdown' },
+  { id: 'overlays', label: 'Modal & Tooltip' },
   { id: 'other', label: 'Other' },
 ];
 
@@ -79,6 +81,7 @@ const TokenSample = () => {
         <ButtonsSection />
         <BadgesSection />
         <DropdownsSection />
+        <OverlaysSection />
 
         <Section
           id="other"
