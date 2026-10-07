@@ -135,10 +135,17 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
         });
         return true;
       } catch (error) {
-        // 404 means it is already gone (someone else deleted it): the list should say so too.
-        if (error instanceof ApiError && error.status === 404) removeFromList();
-        else set({ deleting: false });
-        toast.info('This project already removed');
+        if (error instanceof ApiError && error.status === 404) {
+          // Already gone (someone else deleted it): the list should say so too.
+          removeFromList();
+          toast.info('This project already removed');
+        } else {
+          // A real failure (network, server, ...): the project is still there, so keep it listed.
+          set({ deleting: false });
+          toast.error("Couldn't delete the project", {
+            description: messageOf(error, 'Something went wrong. Try again.'),
+          });
+        }
         return false;
       }
     },
