@@ -11,7 +11,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['getHello'];
+    get: operations['App_getHello'];
     put?: never;
     post?: never;
     delete?: never;
@@ -27,7 +27,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['check'];
+    get: operations['Health_check'];
     put?: never;
     post?: never;
     delete?: never;
@@ -43,9 +43,9 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['findAll'];
+    get: operations['Projects_findAll'];
     put?: never;
-    post: operations['create'];
+    post: operations['Projects_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -59,13 +59,13 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['findOne'];
+    get: operations['Projects_findOne'];
     put?: never;
     post?: never;
-    delete: operations['remove'];
+    delete: operations['Projects_remove'];
     options?: never;
     head?: never;
-    patch: operations['update'];
+    patch: operations['Projects_update'];
     trace?: never;
   };
   '/projects/{id}/archive': {
@@ -81,7 +81,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch: operations['archive'];
+    patch: operations['Projects_archive'];
     trace?: never;
   };
   '/projects/{id}/reopen': {
@@ -97,7 +97,75 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch: operations['reopen'];
+    patch: operations['Projects_reopen'];
+    trace?: never;
+  };
+  '/tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Flat list for a project; the client builds the tree from parentId. */
+    get: operations['Task_findByProject'];
+    put?: never;
+    post: operations['Task_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/tasks/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Sub-tasks of a deleted group are kept and become top-level. */
+    delete: operations['Task_remove'];
+    options?: never;
+    head?: never;
+    /** Change any of name, description, dates, progress, priority and color. */
+    patch: operations['Task_update'];
+    trace?: never;
+  };
+  '/tasks/{id}/parent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Move a task under a group, or send { "parentId": null } to make it top-level. */
+    patch: operations['Task_setParent'];
+    trace?: never;
+  };
+  '/tasks/{id}/type': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['Task_changeType'];
     trace?: never;
   };
 }
@@ -124,15 +192,110 @@ export interface components {
       name: string;
       description?: string;
       archived: boolean;
+      tasks: components['schemas']['Task'][];
       /** Format: date-time */
       createdAt: string;
       /** Format: date-time */
       updatedAt: string;
     };
+    Task: {
+      id: string;
+      name: string;
+      description?: string;
+      progress: number;
+      projectId: string;
+      type: string;
+      priority: string;
+      /** Format: date-time */
+      startDate: string;
+      /** Format: date-time */
+      endDate: string;
+      /** Format: date-time */
+      createdAt: string;
+      color: string;
+      order: number;
+      /** Format: date-time */
+      updatedAt: string;
+      parentId: string | null;
+      parent: components['schemas']['Task'] | null;
+      project: components['schemas']['Project'];
+      children: components['schemas']['Task'][];
+    };
     UpdateProjectDto: {
       name?: string;
       description?: string;
       archived?: boolean;
+    };
+    TaskDto: {
+      name: string;
+      description?: string;
+      /**
+       * @description Defaults to "task".
+       * @enum {string}
+       */
+      type?: 'group' | 'task' | 'milestone';
+      /**
+       * Format: date-time
+       * @description "YYYY-MM-DD" (a full ISO date-time is accepted too).
+       */
+      startDate: string;
+      /**
+       * Format: date-time
+       * @description "YYYY-MM-DD". Must not be before startDate.
+       */
+      endDate: string;
+      /** @description 0 to 100. Defaults to 0. */
+      progress?: number;
+      /**
+       * @description Defaults to "medium".
+       * @enum {string}
+       */
+      priority?: 'low' | 'medium' | 'high';
+      /** @description A hex color such as "#2a78d6". */
+      color: string;
+      /** @description Position among the project's tasks. Defaults to the end of the list. */
+      order?: number;
+      /** Format: uuid */
+      projectId: string;
+      /**
+       * Format: uuid
+       * @description The group this task belongs to. Leave out (or null) for a top-level task.
+       */
+      parentId?: string | null;
+    };
+    UpdateTaskDto: {
+      name?: string;
+      description?: string;
+      /**
+       * Format: date-time
+       * @description "YYYY-MM-DD" (a full ISO date-time is accepted too).
+       */
+      startDate?: string;
+      /**
+       * Format: date-time
+       * @description "YYYY-MM-DD". Must not be before startDate.
+       */
+      endDate?: string;
+      /** @description 0 to 100. Defaults to 0. */
+      progress?: number;
+      /**
+       * @description Defaults to "medium".
+       * @enum {string}
+       */
+      priority?: 'low' | 'medium' | 'high';
+      /** @description A hex color such as "#2a78d6". */
+      color?: string;
+    };
+    SetParentDto: {
+      /**
+       * Format: uuid
+       * @description Id of the group to move the task under, or null to make it top-level.
+       */
+      parentId: string | null;
+    };
+    ChangeTypeDto: {
+      /** @enum {string} */
+      type: 'group' | 'task' | 'milestone';
     };
   };
   responses: never;
@@ -143,7 +306,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  getHello: {
+  App_getHello: {
     parameters: {
       query?: never;
       header?: never;
@@ -162,7 +325,7 @@ export interface operations {
       };
     };
   };
-  check: {
+  Health_check: {
     parameters: {
       query?: never;
       header?: never;
@@ -181,7 +344,7 @@ export interface operations {
       };
     };
   };
-  findAll: {
+  Projects_findAll: {
     parameters: {
       query?: never;
       header?: never;
@@ -200,7 +363,7 @@ export interface operations {
       };
     };
   };
-  create: {
+  Projects_create: {
     parameters: {
       query?: never;
       header?: never;
@@ -223,7 +386,7 @@ export interface operations {
       };
     };
   };
-  findOne: {
+  Projects_findOne: {
     parameters: {
       query?: never;
       header?: never;
@@ -244,7 +407,7 @@ export interface operations {
       };
     };
   };
-  remove: {
+  Projects_remove: {
     parameters: {
       query?: never;
       header?: never;
@@ -263,7 +426,7 @@ export interface operations {
       };
     };
   };
-  update: {
+  Projects_update: {
     parameters: {
       query?: never;
       header?: never;
@@ -288,7 +451,7 @@ export interface operations {
       };
     };
   };
-  archive: {
+  Projects_archive: {
     parameters: {
       query?: never;
       header?: never;
@@ -309,7 +472,7 @@ export interface operations {
       };
     };
   };
-  reopen: {
+  Projects_reopen: {
     parameters: {
       query?: never;
       header?: never;
@@ -326,6 +489,144 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Project'];
+        };
+      };
+    };
+  };
+  Task_findByProject: {
+    parameters: {
+      query: {
+        projectId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Task'][];
+        };
+      };
+    };
+  };
+  Task_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TaskDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Task'];
+        };
+      };
+    };
+  };
+  Task_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  Task_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateTaskDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Task'];
+        };
+      };
+    };
+  };
+  Task_setParent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetParentDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Task'];
+        };
+      };
+    };
+  };
+  Task_changeType: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeTypeDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Task'];
         };
       };
     };

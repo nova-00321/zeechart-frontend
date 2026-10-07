@@ -8,6 +8,15 @@ export const formatDate = (date: Date) =>
     date,
   );
 
+/**
+ * "YYYY-MM-DD" from the date's local year, month and day. (toISOString() converts to UTC first,
+ * which can land on the previous day east of Greenwich and the next day west of it.)
+ */
+export function toIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** Today at 00:00 local time. */
 export function startOfToday(): Date {
   const now = new Date();

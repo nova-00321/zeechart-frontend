@@ -1,0 +1,326 @@
+import { useRef, useState } from 'react';
+import { priorityLabel, TASK_PRIORITY_OPTIONS } from '../../api/task-options';
+import type { Task } from '../../api/types';
+import { ColorPalette } from '../../components/ui/ColorPalette';
+import Popover from '../../components/ui/Popover';
+import { useAppStore } from '../../store/app-store';
+import { TASK_COLORS } from '../../theme/task-colors';
+import ContextMenu from '../../components/ui/ContextMenu';
+import Tooltip from '../../components/ui/Tooltip';
+import {
+  CloseIcon,
+  CopyIcon,
+  EditIcon,
+  GroupIcon,
+  TrashIcon,
+  TriangleRightIcon,
+  UnlockIcon,
+} from '../TokenSample/icons';
+import { durationDays, formatDay } from './task-format';
+
+// The letter says the priority; the tint only adds to it.
+const PRIORITY_BADGE: Record<string, string> = {
+  low: 'border-line-strong bg-field text-ink-muted',
+  medium: 'border-warning-line bg-warning-soft text-warning',
+  high: 'border-danger-line bg-danger-soft text-danger',
+};
+
+const priorityClass = (priority: string) => PRIORITY_BADGE[priority] ?? PRIORITY_BADGE.low;
+
+// The checkbox and the delete button share this, so they always appear and disappear together:
+// hidden at rest, shown while the row is hovered or holds keyboard focus, and kept shown on a
+// selected row (so you can see what is checked) and on touch screens (which have no hover).
+const REVEAL =
+  'opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100';
+// Small round chips pinned to the row's corners, so hidden controls take no room in a narrow row.
+const CHIP =
+  'absolute z-10 grid size-5 place-items-center rounded-full border border-line-strong bg-card shadow-sm';
+
+function ColorDot({ task }: { task: Task }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip content="Change color">
+      <span className="inline-flex">
+        <Popover
+          open={open}
+          onOpenChange={setOpen}
+          trigger={
+            <button
+              type="button"
+              aria-label={`Change color of ${task.name}`}
+              className="grid size-5 shrink-0 place-items-center rounded-full"
+            >
+              <span
+                aria-hidden
+                className="size-3 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]"
+                style={{ backgroundColor: task.color }}
+              />
+            </button>
+          }
+        >
+          <ColorPalette
+            aria-label="Color"
+            inline
+            colors={TASK_COLORS}
+            value={task.color}
+            onValueChange={(color) => {
+              setOpen(false);
+              if (color !== task.color) void useAppStore.getState().updateTask(task.id, { color });
+            }}
+          />
+        </Popover>
+      </span>
+    </Tooltip>
+  );
+}
+
+// The name is text until clicked; then it is an input. Enter or leaving the field saves,
+// Esc puts the old name back, and an empty name is never saved.
+function EditableName({ task, bold }: { task: Task; bold: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(task.name);
+  // Enter and blur both want to save, and Esc must not save: this makes the first one win.
+  const finished = useRef(false);
+
+  const start = () => {
+    finished.current = false;
+    setValue(task.name);
+    setEditing(true);
+  };
+  const finish = (save: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
+    setEditing(false);
+    const name = value.trim();
+    if (save && name && name !== task.name) {
+      void useAppStore.getState().updateTask(task.id, { name });
+    }
+  };
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        aria-label={`Name of task ${task.name}`}
+        className="input min-w-0 flex-1 input-sm"
+        value={value}
+        maxLength={255}
+        onChange={(event) => setValue(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onBlur={() => finish(true)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') finish(true);
+          if (event.key === 'Escape') finish(false);
+        }}
+      />
+    );
+  }
+  return (
+    <Tooltip content={task.name} side="top">
+      <button
+        type="button"
+        className={`min-w-0 flex-1 truncate text-left text-body text-ink ${bold ? 'font-semibold' : 'font-medium'}`}
+        onClick={start}
+      >
+        {task.name}
+      </button>
+    </Tooltip>
+  );
+}
+
+function PriorityBadge({ task }: { task: Task }) {
+  const [open, setOpen] = useState(false);
+  const label = priorityLabel(task.priority);
+  return (
+    <Tooltip content={`${label} priority`}>
+      <span className="inline-flex">
+        <Popover
+          open={open}
+          onOpenChange={setOpen}
+          align="end"
+          trigger={
+            <button
+              type="button"
+              aria-label={`${label} priority, change priority of ${task.name}`}
+              className={`grid size-5 shrink-0 place-items-center rounded-full border text-caption font-semibold ${priorityClass(task.priority)}`}
+            >
+              {label.charAt(0)}
+            </button>
+          }
+        >
+          <div role="group" aria-label="Priority" className="flex flex-col gap-1">
+            {TASK_PRIORITY_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={option.value === task.priority}
+                className="flex items-center gap-2 rounded-md px-2 py-1 text-left text-body hover:bg-hover aria-pressed:font-semibold"
+                onClick={() => {
+                  setOpen(false);
+                  if (option.value !== task.priority) {
+                    void useAppStore.getState().updateTask(task.id, { priority: option.value });
+                  }
+                }}
+              >
+                <span
+                  aria-hidden
+                  className={`grid size-5 place-items-center rounded-full border text-caption font-semibold ${priorityClass(option.value)}`}
+                >
+                  {option.label.charAt(0)}
+                </span>
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </Popover>
+      </span>
+    </Tooltip>
+  );
+}
+
+export interface TaskRowProps {
+  task: Task;
+  outline: string;
+  checked: boolean;
+  childCount: number;
+  /** Only given for groups. */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
+  onToggleChecked: (id: string) => void;
+  onEdit: (id: string) => void;
+  onDelete: (id: string) => void;
+  /** The right-click menu actions. */
+  onDuplicate: (id: string) => void;
+  onGroup: (id: string) => void;
+  /** Release a group's tasks. Only used on groups. */
+  onUnlock: (id: string) => void;
+}
+
+// One compact row. Left to right: order, color (click to change), name (click to rename),
+// length (click to edit the task), progress, priority (click to change). The checkbox and the
+// delete button sit on the corners and show on hover.
+export default function TaskRow({
+  task,
+  outline,
+  checked,
+  childCount,
+  collapsed,
+  onToggleCollapsed,
+  onToggleChecked,
+  onEdit,
+  onDelete,
+  onDuplicate,
+  onGroup,
+  onUnlock,
+}: TaskRowProps) {
+  const isMilestone = task.type === 'milestone';
+  const isGroup = task.type === 'group';
+  const days = durationDays(task);
+  const reveal = `${REVEAL} ${checked ? 'opacity-100' : ''}`;
+
+  return (
+    <ContextMenu
+      areaClassName="block"
+      menu={
+        <>
+          <ContextMenu.Item icon={<EditIcon />} onSelect={() => onEdit(task.id)}>
+            Edit Task
+          </ContextMenu.Item>
+          <ContextMenu.Item icon={<CopyIcon />} onSelect={() => onDuplicate(task.id)}>
+            Duplicate task
+          </ContextMenu.Item>
+          <ContextMenu.Item icon={<GroupIcon />} onSelect={() => onGroup(task.id)}>
+            Group task
+          </ContextMenu.Item>
+          {isGroup && (
+            <ContextMenu.Item icon={<UnlockIcon />} onSelect={() => onUnlock(task.id)}>
+              Unlock group from its tasks
+            </ContextMenu.Item>
+          )}
+          <ContextMenu.Separator />
+          <ContextMenu.Item danger icon={<TrashIcon />} onSelect={() => onDelete(task.id)}>
+            Delete
+          </ContextMenu.Item>
+        </>
+      }
+    >
+      <div
+        className={`group/row @container/row relative flex min-w-0 items-center gap-1.5 rounded-md border-l-4 px-2 py-1.5 ${
+          checked ? 'border-accent bg-accent-soft' : 'border-line-strong bg-field'
+        } ${isGroup ? 'font-semibold' : ''}`}
+      >
+        <span className={`${CHIP} -top-1.5 -left-1.5 ${reveal}`}>
+          <input
+            type="checkbox"
+            className="size-3.5 accent-success"
+            checked={checked}
+            aria-label={`Select ${task.name}`}
+            onChange={() => onToggleChecked(task.id)}
+          />
+        </span>
+        <Tooltip content="Delete" side="top">
+          <button
+            type="button"
+            aria-label={`Delete ${task.name}`}
+            className={`${CHIP} -top-1.5 -right-1.5 text-ink-muted hover:text-danger ${reveal}`}
+            onClick={() => onDelete(task.id)}
+          >
+            <span className="grid size-3 place-items-center [&>svg]:size-3!">
+              <CloseIcon />
+            </span>
+          </button>
+        </Tooltip>
+
+        <span
+          className="w-7 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums"
+          aria-label={`Number ${outline}`}
+        >
+          {outline}
+        </span>
+        {isGroup && (
+          <Tooltip content={collapsed ? 'Expand' : 'Collapse'} side="top">
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${task.name}`}
+              className={`grid size-5 shrink-0 place-items-center text-ink-muted transition-transform [&>svg]:size-3! ${collapsed ? '' : 'rotate-90'}`}
+              onClick={onToggleCollapsed}
+            >
+              <TriangleRightIcon />
+            </button>
+          </Tooltip>
+        )}
+        {isGroup && (
+          <span
+            aria-hidden
+            className="grid shrink-0 place-items-center text-ink-muted [&>svg]:size-4!"
+          >
+            <GroupIcon />
+          </span>
+        )}
+        <ColorDot task={task} />
+        <EditableName task={task} bold={isGroup} />
+        {isGroup && (
+          <span className="shrink-0 text-caption font-normal text-ink-muted">({childCount})</span>
+        )}
+
+        <Tooltip content={`${formatDay(task.startDate)} – ${formatDay(task.endDate)}`} side="top">
+          <button
+            type="button"
+            aria-label={`Edit ${task.name}: ${formatDay(task.startDate)} to ${formatDay(task.endDate)}`}
+            className="badge shrink-0 rounded-full tabular-nums badge-sm badge-neutral"
+            onClick={() => onEdit(task.id)}
+          >
+            {isMilestone ? formatDay(task.startDate) : `${days}d`}
+          </button>
+        </Tooltip>
+        {!isMilestone && (
+          <span className="w-9 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums">
+            {task.progress}%
+          </span>
+        )}
+        <PriorityBadge task={task} />
+      </div>
+    </ContextMenu>
+  );
+}

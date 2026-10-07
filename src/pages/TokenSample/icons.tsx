@@ -75,3 +75,46 @@ export const CopyIcon = () => (
     <path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" />
   </svg>
 );
+
+export const ChevronRightIcon = () => (
+  <svg {...base}>
+    <path d="M6 3.5l4.5 4.5L6 12.5" />
+  </svg>
+);
+
+export const FlagIcon = () => (
+  <svg {...base}>
+    <path d="M4 14V2.5M4 3h8l-1.5 3L12 9H4" />
+  </svg>
+);
+
+export const GroupIcon = () => (
+  <svg {...base}>
+    <path d="M2 4.5h4l1.5 1.5H14v6.5H2zM5 9.5h6" />
+  </svg>
+);
+
+export const EditIcon = () => (
+  <svg {...base}>
+    <path d="M9.5 3.5H4a1 1 0 0 0-1 1V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V6.5M7 9l.4-2.2L12.6 1.6l1.8 1.8-5.2 5.2z" />
+  </svg>
+);
+
+export const UnlockIcon = () => (
+  <svg {...base}>
+    <path d="M4 7.5h8v6H4zM5.5 7.5V5a2.5 2.5 0 0 1 4.8-1" />
+  </svg>
+);
+
+/** Filled arrow for folding: points right, turn it a quarter to point down. */
+export const TriangleRightIcon = () => (
+  <svg {...base} fill="currentColor" stroke="none">
+    <path d="M5 3l7 5-7 5z" />
+  </svg>
+);
+
+export const ExpandIcon = () => (
+  <svg {...base}>
+    <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />
+  </svg>
+);

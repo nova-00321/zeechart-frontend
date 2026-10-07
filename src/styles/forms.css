@@ -164,3 +164,44 @@
     transition: none;
   }
 }
+
+/* ---- Color swatch (Radix RadioGroup item inside ColorPalette) ------------- */
+
+@utility swatch {
+  display: block;
+  width: var(--swatch-size, 1.5rem);
+  height: var(--swatch-size, 1.5rem);
+  border-radius: 9999px;
+  /* Faint inner edge so light colors don't dissolve into the card. */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  cursor: pointer;
+  transition: transform 150ms;
+
+  &:hover:where(:not(:disabled)) {
+    transform: scale(1.12);
+  }
+
+  /* The chosen color: a ring with a gap, so it is a shape and not just a color change. */
+  &[data-state='checked'] {
+    outline: 2px solid --theme(--color-ink);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid --theme(--color-focus);
+    outline-offset: 3px;
+  }
+
+  &[data-state='checked']:focus-visible {
+    outline-width: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
