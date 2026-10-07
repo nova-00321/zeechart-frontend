@@ -194,6 +194,12 @@ export interface TaskRowProps {
   onGroup: (id: string) => void;
   /** Release a group's tasks. Only used on groups. */
   onUnlock: (id: string) => void;
+  /**
+   * `board` is the full row. `chart` is the row inside the chart's left table: no checkbox,
+   * delete button, fold arrow or right-click menu (the chart has its own fold arrow and the
+   * actions belong to the task board), but name, color, priority and the day pill still edit.
+   */
+  variant?: 'board' | 'chart';
 }
 
 // One compact row. Left to right: order, color (click to change), name (click to rename),
@@ -212,12 +218,99 @@ export default function TaskRow({
   onDuplicate,
   onGroup,
   onUnlock,
+  variant = 'board',
 }: TaskRowProps) {
+  const inChart = variant === 'chart';
   const isMilestone = task.type === 'milestone';
   const isGroup = task.type === 'group';
   const days = durationDays(task);
   const reveal = `${REVEAL} ${checked ? 'opacity-100' : ''}`;
 
+  const row = (
+    <div
+      className={`group/row @container/row relative flex min-w-0 items-center gap-1.5 rounded-md border-l-4 px-2 py-1.5 ${
+        checked ? 'border-accent bg-accent-soft' : 'border-line-strong bg-field'
+      } ${isGroup ? 'font-semibold' : ''}`}
+    >
+      {!inChart && (
+        <span className={`${CHIP} -top-1.5 -left-1.5 ${reveal}`}>
+          <input
+            type="checkbox"
+            className="size-3.5 accent-success"
+            checked={checked}
+            aria-label={`Select ${task.name}`}
+            onChange={() => onToggleChecked(task.id)}
+          />
+        </span>
+      )}
+      {!inChart && (
+        <Tooltip content="Delete" side="top">
+          <button
+            type="button"
+            aria-label={`Delete ${task.name}`}
+            className={`${CHIP} -top-1.5 -right-1.5 text-ink-muted hover:text-danger ${reveal}`}
+            onClick={() => onDelete(task.id)}
+          >
+            <span className="grid size-3 place-items-center [&>svg]:size-3!">
+              <CloseIcon />
+            </span>
+          </button>
+        </Tooltip>
+      )}
+
+      <span
+        className="w-7 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums"
+        aria-label={`Number ${outline}`}
+      >
+        {outline}
+      </span>
+      {isGroup && !inChart && (
+        <Tooltip content={collapsed ? 'Expand' : 'Collapse'} side="top">
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${task.name}`}
+            className={`grid size-5 shrink-0 place-items-center text-ink-muted transition-transform [&>svg]:size-3! ${collapsed ? '' : 'rotate-90'}`}
+            onClick={onToggleCollapsed}
+          >
+            <TriangleRightIcon />
+          </button>
+        </Tooltip>
+      )}
+      {isGroup && (
+        <span
+          aria-hidden
+          className="grid shrink-0 place-items-center text-ink-muted [&>svg]:size-4!"
+        >
+          <GroupIcon />
+        </span>
+      )}
+      <ColorDot task={task} />
+      <EditableName task={task} bold={isGroup} />
+      {isGroup && (
+        <span className="shrink-0 text-caption font-normal text-ink-muted">({childCount})</span>
+      )}
+
+      <Tooltip content={`${formatDay(task.startDate)} – ${formatDay(task.endDate)}`} side="top">
+        <button
+          type="button"
+          aria-label={`Edit ${task.name}: ${formatDay(task.startDate)} to ${formatDay(task.endDate)}`}
+          className="badge shrink-0 rounded-full tabular-nums badge-sm badge-neutral"
+          onClick={() => onEdit(task.id)}
+        >
+          {isMilestone ? formatDay(task.startDate) : `${days}d`}
+        </button>
+      </Tooltip>
+      {!isMilestone && (
+        <span className="w-9 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums">
+          {task.progress}%
+        </span>
+      )}
+      <PriorityBadge task={task} />
+    </div>
+  );
+
+  if (inChart) return row;
   return (
     <ContextMenu
       areaClassName="block"
@@ -244,83 +337,7 @@ export default function TaskRow({
         </>
       }
     >
-      <div
-        className={`group/row @container/row relative flex min-w-0 items-center gap-1.5 rounded-md border-l-4 px-2 py-1.5 ${
-          checked ? 'border-accent bg-accent-soft' : 'border-line-strong bg-field'
-        } ${isGroup ? 'font-semibold' : ''}`}
-      >
-        <span className={`${CHIP} -top-1.5 -left-1.5 ${reveal}`}>
-          <input
-            type="checkbox"
-            className="size-3.5 accent-success"
-            checked={checked}
-            aria-label={`Select ${task.name}`}
-            onChange={() => onToggleChecked(task.id)}
-          />
-        </span>
-        <Tooltip content="Delete" side="top">
-          <button
-            type="button"
-            aria-label={`Delete ${task.name}`}
-            className={`${CHIP} -top-1.5 -right-1.5 text-ink-muted hover:text-danger ${reveal}`}
-            onClick={() => onDelete(task.id)}
-          >
-            <span className="grid size-3 place-items-center [&>svg]:size-3!">
-              <CloseIcon />
-            </span>
-          </button>
-        </Tooltip>
-
-        <span
-          className="w-7 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums"
-          aria-label={`Number ${outline}`}
-        >
-          {outline}
-        </span>
-        {isGroup && (
-          <Tooltip content={collapsed ? 'Expand' : 'Collapse'} side="top">
-            <button
-              type="button"
-              aria-expanded={!collapsed}
-              aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${task.name}`}
-              className={`grid size-5 shrink-0 place-items-center text-ink-muted transition-transform [&>svg]:size-3! ${collapsed ? '' : 'rotate-90'}`}
-              onClick={onToggleCollapsed}
-            >
-              <TriangleRightIcon />
-            </button>
-          </Tooltip>
-        )}
-        {isGroup && (
-          <span
-            aria-hidden
-            className="grid shrink-0 place-items-center text-ink-muted [&>svg]:size-4!"
-          >
-            <GroupIcon />
-          </span>
-        )}
-        <ColorDot task={task} />
-        <EditableName task={task} bold={isGroup} />
-        {isGroup && (
-          <span className="shrink-0 text-caption font-normal text-ink-muted">({childCount})</span>
-        )}
-
-        <Tooltip content={`${formatDay(task.startDate)} – ${formatDay(task.endDate)}`} side="top">
-          <button
-            type="button"
-            aria-label={`Edit ${task.name}: ${formatDay(task.startDate)} to ${formatDay(task.endDate)}`}
-            className="badge shrink-0 rounded-full tabular-nums badge-sm badge-neutral"
-            onClick={() => onEdit(task.id)}
-          >
-            {isMilestone ? formatDay(task.startDate) : `${days}d`}
-          </button>
-        </Tooltip>
-        {!isMilestone && (
-          <span className="w-9 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums">
-            {task.progress}%
-          </span>
-        )}
-        <PriorityBadge task={task} />
-      </div>
+      {row}
     </ContextMenu>
   );
 }
