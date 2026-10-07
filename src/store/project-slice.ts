@@ -12,11 +12,14 @@ export interface ProjectSlice {
   status: LoadStatus;
   creating: boolean;
   archiving: boolean;
+  deleting: boolean;
   fetchProjects: () => Promise<void>;
   createProject: (name: string) => Promise<boolean>;
   selectProject: (id: string | null) => void;
   archiveProject: (id: string) => Promise<boolean>;
   reopenProject: (id: string) => Promise<boolean>;
+  /** Permanently delete a project. Resolves true on success. */
+  deleteProject: (id: string) => Promise<boolean>;
 }
 
 function messageOf(error: unknown, fallback: string): string {
@@ -64,6 +67,7 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
     status: 'idle',
     creating: false,
     archiving: false,
+    deleting: false,
 
     fetchProjects: async () => {
       if (get().status === 'loading') return;
@@ -111,5 +115,34 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
 
     archiveProject: (id) => changeArchived(id, 'archive'),
     reopenProject: (id) => changeArchived(id, 'reopen'),
+
+    deleteProject: async (id) => {
+      if (get().deleting) return false;
+      set({ deleting: true });
+      const name = get().projects.find((project) => project.id === id)?.name;
+      // Drop the project from the list, and from the selection if it was the selected one.
+      const removeFromList = () =>
+        set((state) => ({
+          projects: state.projects.filter((project) => project.id !== id),
+          selectedProjectId: state.selectedProjectId === id ? null : state.selectedProjectId,
+          deleting: false,
+        }));
+      try {
+        await projectsApi.deleteProject(id);
+        removeFromList();
+        toast.success('Project deleted', {
+          description: name ? `“${name}” was deleted.` : undefined,
+        });
+        return true;
+      } catch (error) {
+        // 404 means it is already gone (someone else deleted it): the list should say so too.
+        if (error instanceof ApiError && error.status === 404) removeFromList();
+        else set({ deleting: false });
+        toast.error("Couldn't delete the project", {
+          description: messageOf(error, 'Something went wrong. Try again.'),
+        });
+        return false;
+      }
+    },
   };
 };

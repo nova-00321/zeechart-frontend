@@ -19,6 +19,11 @@ const iconProps = {
   className: 'size-4 shrink-0',
 };
 
+// Icons inside .btn are sized by "svg { width: 1em }" in buttons.css, which beats a plain size
+// class, so the icon buttons here would render at the button's text size (about 11.5px in btn-sm).
+// This is 1.5 times that, forced with "!" so the button rule can't shrink it.
+const buttonIconProps = { ...iconProps, className: 'size-[1.08rem]! shrink-0' };
+
 const CheckIcon = () => (
   <svg {...iconProps}>
     <path d="M3.5 8.5l3 3 6-7" />
@@ -26,14 +31,20 @@ const CheckIcon = () => (
 );
 
 const ArchiveIcon = () => (
-  <svg {...iconProps}>
+  <svg {...buttonIconProps}>
     <path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3" />
   </svg>
 );
 
 const ReopenIcon = () => (
-  <svg {...iconProps}>
+  <svg {...buttonIconProps}>
     <path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3" />
+  </svg>
+);
+
+const TrashIcon = () => (
+  <svg {...buttonIconProps}>
+    <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9h6.8l.6-9M6.8 6.5v4M9.2 6.5v4" />
   </svg>
 );
 
@@ -100,16 +111,54 @@ function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean 
   );
 }
 
+type ConfirmAction = 'archive' | 'reopen' | 'delete';
+
+/** What the confirmation dialog is about. The name is kept here because deleting removes the
+ * project from the store while the dialog is still on screen. */
+interface Confirming {
+  action: ConfirmAction;
+  id: string;
+  name: string;
+}
+
+const CONFIRM_COPY: Record<
+  ConfirmAction,
+  { title: string; detail: string; button: string; busy: string; tone: string }
+> = {
+  archive: {
+    title: 'Archive project?',
+    detail: 'will be marked as archived. You can reopen it later.',
+    button: 'Archive',
+    busy: 'Saving…',
+    tone: 'btn-primary',
+  },
+  reopen: {
+    title: 'Reopen project?',
+    detail: 'will become active again.',
+    button: 'Reopen',
+    busy: 'Saving…',
+    tone: 'btn-primary',
+  },
+  delete: {
+    title: 'Delete project?',
+    detail: 'will be permanently deleted. This can’t be undone.',
+    button: 'Delete',
+    busy: 'Deleting…',
+    tone: 'btn-danger',
+  },
+};
+
 export default function ProjectBoardSection() {
   const status = useAppStore((state) => state.status);
   const creating = useAppStore((state) => state.creating);
   const archiving = useAppStore((state) => state.archiving);
+  const deleting = useAppStore((state) => state.deleting);
   const projects = useAppStore((state) => state.projects);
   const selected = useAppStore((state) =>
     state.projects.find((project) => project.id === state.selectedProjectId),
   );
   const [name, setName] = useState('');
-  const [confirming, setConfirming] = useState<'archive' | 'reopen' | null>(null);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
 
   useEffect(() => {
     void useAppStore.getState().fetchProjects();
@@ -117,8 +166,9 @@ export default function ProjectBoardSection() {
 
   const trimmed = name.trim();
   const loading = status === 'idle' || status === 'loading';
-  const canCreate = trimmed.length > 0 && !creating && !loading;
-  const canArchive = Boolean(selected) && !archiving && !creating && !loading;
+  const busy = archiving || deleting;
+  const canCreate = trimmed.length > 0 && !creating && !loading && !busy;
+  const canChange = Boolean(selected) && !busy && !creating && !loading;
   const archiveLabel = !selected
     ? 'Select a project first'
     : archiving
@@ -126,11 +176,27 @@ export default function ProjectBoardSection() {
       : selected.archived
         ? 'Reopen project'
         : 'Archive project';
+  const deleteLabel = !selected
+    ? 'Select a project first'
+    : deleting
+      ? 'Deleting…'
+      : 'Delete project';
+
+  const ask = (action: ConfirmAction) => {
+    if (selected) setConfirming({ action, id: selected.id, name: selected.name });
+  };
 
   const confirmChange = async () => {
-    if (!selected || !confirming) return;
-    const { archiveProject, reopenProject } = useAppStore.getState();
-    await (confirming === 'archive' ? archiveProject(selected.id) : reopenProject(selected.id));
+    if (!confirming) return;
+    const { archiveProject, reopenProject, deleteProject } = useAppStore.getState();
+    const run =
+      confirming.action === 'delete'
+        ? deleteProject
+        : confirming.action === 'archive'
+          ? archiveProject
+          : reopenProject;
+    await run(confirming.id);
+    // Success or failure, the result is shown as a toast; the dialog has done its job.
     setConfirming(null);
   };
 
@@ -138,6 +204,8 @@ export default function ProjectBoardSection() {
     if (!canCreate) return;
     if (await useAppStore.getState().createProject(trimmed)) setName('');
   };
+
+  const copy = confirming ? CONFIRM_COPY[confirming.action] : CONFIRM_COPY.archive;
 
   return (
     <section
@@ -171,8 +239,22 @@ export default function ProjectBoardSection() {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
+        {/* Create is centered. Delete sits just left of it and archive just right of it, each
+            pushed against Create, so the two icon buttons mirror each other. */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 @md:flex">
-          <span aria-hidden className="@md:hidden" />
+          <Tooltip content={deleteLabel}>
+            <span className="inline-flex justify-self-end">
+              <button
+                type="button"
+                disabled={!canChange}
+                aria-label={deleteLabel}
+                className="btn text-danger btn-secondary btn-sm btn-icon"
+                onClick={() => ask('delete')}
+              >
+                <TrashIcon />
+              </button>
+            </span>
+          </Tooltip>
           <button type="submit" disabled={!canCreate} className="btn btn-primary">
             {creating ? 'Creating…' : 'Create Project'}
           </button>
@@ -180,10 +262,10 @@ export default function ProjectBoardSection() {
             <span className="inline-flex justify-self-start">
               <button
                 type="button"
-                disabled={!canArchive}
+                disabled={!canChange}
                 aria-label={archiveLabel}
                 className="btn btn-secondary btn-sm btn-icon"
-                onClick={() => selected && setConfirming(selected.archived ? 'reopen' : 'archive')}
+                onClick={() => selected && ask(selected.archived ? 'reopen' : 'archive')}
               >
                 {selected?.archived ? <ReopenIcon /> : <ArchiveIcon />}
               </button>
@@ -195,36 +277,28 @@ export default function ProjectBoardSection() {
       <Modal
         open={confirming !== null}
         // Don't let Esc or a click outside close it while the request is running.
-        onOpenChange={(open) => !open && !archiving && setConfirming(null)}
+        onOpenChange={(open) => !open && !busy && setConfirming(null)}
         size="sm"
-        title={confirming === 'reopen' ? 'Reopen project?' : 'Archive project?'}
+        title={copy.title}
         description={
-          confirming === 'reopen' ? (
-            <>
-              <strong className="font-semibold text-ink">{selected?.name}</strong> will become
-              active again.
-            </>
-          ) : (
-            <>
-              <strong className="font-semibold text-ink">{selected?.name}</strong> will be marked as
-              archived. You can reopen it later.
-            </>
-          )
+          <>
+            <strong className="font-semibold text-ink">{confirming?.name}</strong> {copy.detail}
+          </>
         }
         footer={
           <>
             <Modal.Close asChild>
-              <button type="button" className="btn btn-secondary" disabled={archiving}>
+              <button type="button" className="btn btn-secondary" disabled={busy}>
                 Cancel
               </button>
             </Modal.Close>
             <button
               type="button"
-              className="btn btn-primary"
-              disabled={archiving}
+              className={`btn ${copy.tone}`}
+              disabled={busy}
               onClick={() => void confirmChange()}
             >
-              {archiving ? 'Saving…' : confirming === 'reopen' ? 'Reopen' : 'Archive'}
+              {busy ? copy.busy : copy.button}
             </button>
           </>
         }

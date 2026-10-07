@@ -33,7 +33,7 @@ export async function archiveProject(id: string): Promise<Project> {
     api.PATCH('/projects/{id}/archive', { params: { path: { id } } }),
   );
   if (data === undefined)
-    throw archiveFailure(response.status, error, "Couldn't archive the project.");
+    throw projectFailure(response.status, error, "Couldn't archive the project.");
   return data;
 }
 
@@ -42,11 +42,19 @@ export async function reopenProject(id: string): Promise<Project> {
     api.PATCH('/projects/{id}/reopen', { params: { path: { id } } }),
   );
   if (data === undefined)
-    throw archiveFailure(response.status, error, "Couldn't reopen the project.");
+    throw projectFailure(response.status, error, "Couldn't reopen the project.");
   return data;
 }
 
-function archiveFailure(status: number, body: unknown, fallback: string): ApiError {
+/** DELETE /projects/:id. Permanent. The backend answers 200 with no body, so success is `response.ok`. */
+export async function deleteProject(id: string): Promise<void> {
+  const { error, response } = await request(() =>
+    api.DELETE('/projects/{id}', { params: { path: { id } } }),
+  );
+  if (!response.ok) throw projectFailure(response.status, error, "Couldn't delete the project.");
+}
+
+function projectFailure(status: number, body: unknown, fallback: string): ApiError {
   const message =
     status === 404 ? 'That project no longer exists.' : failureMessage(status, body, fallback);
   return new ApiError(message, status);
