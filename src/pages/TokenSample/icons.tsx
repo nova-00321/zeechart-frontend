@@ -1,4 +1,7 @@
-// Minimal inline icons for the showcase (sized by the parent's font-size: 1em).
+// Inline icons shared by the showcase and the board. Every icon is 1.5 times the surrounding
+// text size (so it follows the button or menu it sits in). The size is an inline style on
+// purpose: buttons.css sets "svg { width: 1em }" for icons in buttons, and only an inline style
+// beats that rule.
 const base = {
   viewBox: '0 0 16 16',
   fill: 'none',
@@ -7,7 +10,26 @@ const base = {
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   'aria-hidden': true,
+  style: { width: '1.5em', height: '1.5em', flexShrink: 0 },
 };
+
+export const CheckIcon = () => (
+  <svg {...base}>
+    <path d="M3.5 8.5l3 3 6-7" />
+  </svg>
+);
+
+export const ArchiveIcon = () => (
+  <svg {...base}>
+    <path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3" />
+  </svg>
+);
+
+export const ReopenIcon = () => (
+  <svg {...base}>
+    <path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3" />
+  </svg>
+);
 
 export const PlusIcon = () => (
   <svg {...base}>

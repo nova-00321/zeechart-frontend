@@ -4,55 +4,16 @@ import { Input } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
+import {
+  ArchiveIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ReopenIcon,
+  TrashIcon,
+} from '../TokenSample/icons';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const formatDate = (iso: string) => dateFormat.format(new Date(iso));
-
-const iconProps = {
-  viewBox: '0 0 16 16',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-  'aria-hidden': true,
-  className: 'size-4 shrink-0',
-};
-
-// Icons inside .btn are sized by "svg { width: 1em }" in buttons.css, which beats a plain size
-// class, so the icon buttons here would render at the button's text size (about 11.5px in btn-sm).
-// This is 1.5 times that, forced with "!" so the button rule can't shrink it.
-const buttonIconProps = { ...iconProps, className: 'size-[1.08rem]! shrink-0' };
-
-const CheckIcon = () => (
-  <svg {...iconProps}>
-    <path d="M3.5 8.5l3 3 6-7" />
-  </svg>
-);
-
-const ArchiveIcon = () => (
-  <svg {...buttonIconProps}>
-    <path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3" />
-  </svg>
-);
-
-const ReopenIcon = () => (
-  <svg {...buttonIconProps}>
-    <path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3" />
-  </svg>
-);
-
-const TrashIcon = () => (
-  <svg {...buttonIconProps}>
-    <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9h6.8l.6-9M6.8 6.5v4M9.2 6.5v4" />
-  </svg>
-);
-
-const ChevronDownIcon = () => (
-  <svg {...iconProps}>
-    <path d="M4 6l4 4 4-4" />
-  </svg>
-);
 
 function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean }) {
   const projects = useAppStore((state) => state.projects);
@@ -99,7 +60,13 @@ function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean 
       {projects.map((project) => (
         <Dropdown.Item
           key={project.id}
-          icon={project.id === selectedProjectId ? <CheckIcon /> : <span className="size-4" />}
+          icon={
+            project.id === selectedProjectId ? (
+              <CheckIcon />
+            ) : (
+              <span aria-hidden className="inline-block size-[1.5em] shrink-0" />
+            )
+          }
           shortcut={formatDate(project.createdAt)}
           onSelect={() => useAppStore.getState().selectProject(project.id)}
         >
