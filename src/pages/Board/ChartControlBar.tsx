@@ -104,7 +104,7 @@ export default function ChartControlBar({ start, end }: ChartControlBarProps) {
     <div
       role="toolbar"
       aria-label="Chart controls"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-card-x py-2"
+      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-line px-card-x py-2"
     >
       <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
         <span className="text-accent-strong">
@@ -140,7 +140,7 @@ export default function ChartControlBar({ start, end }: ChartControlBarProps) {
         </Tooltip>
       </div>
 
-      <div className="ml-auto flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         {TOOLS.map((tool) => (
           <ToolSwitch
             key={tool.id}
