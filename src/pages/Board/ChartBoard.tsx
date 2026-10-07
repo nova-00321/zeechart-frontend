@@ -1,6 +1,6 @@
 import { XGanttReact, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
 import '@xpyjs/gantt-react/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Task } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
 import {
@@ -12,17 +12,24 @@ import {
   type ChartItem,
 } from './chart-data';
 import { createCellHost } from './chart-cell-host';
-import { useChartColors } from './chart-colors';
+import { useChartColors, withAlpha } from './chart-colors';
 import ChartControlBarPlaceholder from './ChartControlBarPlaceholder';
+import ChartTooltip, { type ChartHover } from './ChartTooltip';
 import EditTaskModal from './EditTaskModal';
 import TaskRow from './TaskRow';
 
 // Row height of the chart. A row of the left table and its bar share it, so they always line up.
-const ROW_HEIGHT = 40;
+const ROW_HEIGHT = 44;
 const HEADER_HEIGHT = 48;
 const TABLE_WIDTH = 380;
 
 const noop = () => undefined;
+
+/** "YYYY-MM-DD" from a date the chart hands back (a string, or a dayjs object). */
+const toDay = (value: unknown): string =>
+  typeof value === 'string'
+    ? value.slice(0, 10)
+    : ((value as { format?: (pattern: string) => string } | null)?.format?.('YYYY-MM-DD') ?? '');
 
 // The color of a bar, diamond or bracket: the task's own, and nothing for the empty rows.
 const itemColor = (data: unknown) =>
@@ -93,6 +100,82 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
     return () => clearTimeout(timer);
   }, [selectedProjectId]);
 
+  // --- Bar interactions -----------------------------------------------------------------------
+  // The chart moves and resizes bars itself (snapping to whole days, never past the other end,
+  // at least one day long) and reports the result when the pointer is released.
+  const [hover, setHover] = useState<ChartHover | null>(null);
+  // The selected bars are the checked tasks of the store, the same ones the task board shows
+  // checked. They are kept in a ref and the chart is repainted when they change: changing the
+  // options instead would rebuild the whole chart between the two clicks of a double-click.
+  const checkedIds = useAppStore((state) => state.checkedTaskIds);
+  const checkedRef = useRef<ReadonlySet<string>>(new Set());
+  const lastBarClick = useRef(0);
+  const repaint = useCallback(() => ganttRef.current?.getInstance()?.render(), []);
+  useEffect(() => {
+    checkedRef.current = new Set(checkedIds);
+    repaint();
+  }, [checkedIds, repaint]);
+
+  // Click selects the task (and checks it in the task board). With Ctrl, Cmd or Shift it adds
+  // to the selection, or takes the task out of it when it is already in.
+  const onClickSlider = useCallback((event: MouseEvent, item: ChartItem) => {
+    if (isFiller(item)) return;
+    lastBarClick.current = event.timeStamp;
+    const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      setCheckedTaskIds(
+        checkedTaskIds.includes(item.id)
+          ? checkedTaskIds.filter((id) => id !== item.id)
+          : [...checkedTaskIds, item.id],
+      );
+    } else {
+      setCheckedTaskIds([item.id]);
+    }
+  }, []);
+  // A click on empty chart (the canvas, not the task list) clears the selection. Not a click on a
+  // bar (told apart by its timestamp), and not the click that ends a drag (the pointer moved).
+  const pressedAt = useRef({ x: 0, y: 0 });
+  const rememberPress = useCallback((event: React.MouseEvent) => {
+    pressedAt.current = { x: event.clientX, y: event.clientY };
+  }, []);
+  const clearOnEmptyClick = useCallback((event: React.MouseEvent) => {
+    if ((event.target as HTMLElement).tagName !== 'CANVAS') return;
+    if (event.nativeEvent.timeStamp === lastBarClick.current) return;
+    if (Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) > 4)
+      return;
+    const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
+    if (checkedTaskIds.length > 0) setCheckedTaskIds([]);
+  }, []);
+  // Double-click or right-click opens the editor.
+  const openEditor = useCallback((event: MouseEvent, item: ChartItem) => {
+    if (isFiller(item)) return;
+    event.preventDefault();
+    setHover(null);
+    setEditingId(item.id);
+  }, []);
+  const onEnterSlider = useCallback((event: MouseEvent, item: ChartItem) => {
+    if (isFiller(item)) return;
+    setHover({ task: item.task, x: event.clientX, y: event.clientY });
+  }, []);
+  const onHoverSlider = useCallback((event: MouseEvent) => {
+    setHover((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current));
+  }, []);
+  const onLeaveSlider = useCallback(() => setHover(null), []);
+  // Drag ended: the store takes the new dates now and the API is called behind the scenes.
+  const onMove = useCallback((changes: { row: ChartItem }[]) => {
+    setHover(null);
+    useAppStore.getState().moveTasks(
+      changes
+        .filter(({ row }) => !isFiller(row))
+        .map(({ row }) => ({
+          id: row.id,
+          startDate: toDay(row.startTime),
+          endDate: toDay(row.endTime),
+        }))
+        .filter((change) => change.startDate && change.endDate),
+    );
+  }, []);
+
   const options = useMemo<IOptions>(
     () => ({
       data,
@@ -161,12 +244,28 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
           },
         ],
       },
-      // Bars use the task's own color. Editing on the chart (drag, resize) comes later.
+      // Bars use the task's own color; the done part of a bar is drawn lighter.
       bar: {
         backgroundColor: (row) => itemColor(row.data),
-        // Slimmer than the row, so the "Today" tag at the top of the first row stays readable.
-        height: 14,
-        move: { enabled: false },
+        // A little shorter than the row, so the "Today" tag at the top of a row stays readable.
+        height: 20,
+        radius: 5,
+        progress: { show: true },
+        // A selected bar gets a soft glow.
+        shadowColor: (row) =>
+          checkedRef.current.has((row.data as ChartItem).id)
+            ? withAlpha(colors.ink, 0.5)
+            : undefined,
+        shadowBlur: (row) => (checkedRef.current.has((row.data as ChartItem).id) ? 6 : 0),
+        move: {
+          // Body: move the task. Edges: change only the start or only the end. Whole days.
+          enabled: (row) => !isFiller(row.data),
+          byUnit: true,
+          // The grips at the two ends are shown faintly while the pointer is over the bar.
+          single: { left: true, right: true, opacity: 0.4 },
+          // Moving a task inside a group stretches the group if it leaves the group's dates.
+          link: { child: 'none', parent: 'expand' },
+        },
       },
       // A milestone is a diamond and a group a summary bracket, both in the task's color.
       milestone: {
@@ -199,8 +298,25 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
       className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-card shadow-card"
     >
       <ChartControlBarPlaceholder />
-      <div ref={frameRef} aria-label="Timeline" className="relative min-h-72 flex-1">
-        <XGanttReact ref={ganttRef} options={options} style={{ position: 'absolute', inset: 0 }} />
+      <div
+        ref={frameRef}
+        aria-label="Timeline"
+        className="relative min-h-72 flex-1"
+        onMouseDownCapture={rememberPress}
+        onClick={clearOnEmptyClick}
+      >
+        <XGanttReact
+          ref={ganttRef}
+          options={options}
+          style={{ position: 'absolute', inset: 0 }}
+          onClickSlider={onClickSlider}
+          onDoubleClickSlider={openEditor}
+          onContextMenuSlider={openEditor}
+          onEnterSlider={onEnterSlider}
+          onHoverSlider={onHoverSlider}
+          onLeaveSlider={onLeaveSlider}
+          onMove={onMove}
+        />
         {empty && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 px-4 text-center">
             <p className="text-lead font-semibold text-ink">{message.title}</p>
@@ -208,6 +324,8 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
           </div>
         )}
       </div>
+
+      <ChartTooltip hover={hover} />
 
       {editing && (
         <EditTaskModal key={editing.id} task={editing} onClose={() => setEditingId(null)} />

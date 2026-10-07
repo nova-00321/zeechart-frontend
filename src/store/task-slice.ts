@@ -6,11 +6,24 @@ import type { CreateTaskDto, Task, UpdateTaskDto } from '../api/types';
 import type { LoadStatus } from './project-slice';
 import { toast } from './toast-store';
 
+/** The new dates of a task that was moved or resized on the chart ("YYYY-MM-DD"). */
+export interface TaskDates {
+  id: string;
+  startDate: string;
+  endDate: string;
+}
+
 export interface TaskSlice {
   /** The tasks of `tasksProjectId`, in the order the API returns them. */
   tasks: Task[];
   /** Which project `tasks` belongs to; null when no project is selected. */
   tasksProjectId: string | null;
+  /**
+   * The checked tasks, shared by the task board (its checkboxes) and the chart (a clicked bar), so
+   * checking a task in one shows it checked in the other. Emptied when another project is opened.
+   */
+  checkedTaskIds: string[];
+  setCheckedTaskIds: (ids: string[]) => void;
   /** State of the task list request. Failures are reported with a toast. */
   tasksStatus: LoadStatus;
   taskCreating: boolean;
@@ -23,6 +36,12 @@ export interface TaskSlice {
   tasksBusy: boolean;
   /** Save changes to one task and put the saved task in the list. Resolves true when saved. */
   updateTask: (id: string, patch: UpdateTaskDto) => Promise<boolean>;
+  /**
+   * Move or resize tasks on the chart. The store changes at once (the bar is already where the
+   * user dropped it) and the API is called in the background; if a save fails the task goes back
+   * to its old dates and a toast says so.
+   */
+  moveTasks: (changes: TaskDates[]) => void;
   /** Copy a task (a group is copied with everything inside it); the copy goes last. */
   duplicateTask: (id: string) => Promise<boolean>;
   /** Move a group's tasks up to the group's own level and remove the empty group. */
@@ -41,12 +60,18 @@ function messageOf(error: unknown, fallback: string): string {
   return fallback;
 }
 
+// Counts the saves sent per task. Several drags of one task can be in flight at once; only the
+// newest one may overwrite the store with its answer or put the old dates back.
+const saveCounter = new Map<string, number>();
+
 export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
   tasks: [],
   tasksProjectId: null,
   tasksStatus: 'idle',
   taskCreating: false,
   tasksBusy: false,
+  checkedTaskIds: [],
+  setCheckedTaskIds: (ids) => set({ checkedTaskIds: ids }),
 
   fetchTasks: async (projectId) => {
     // React StrictMode runs effects twice in development; don't send two requests.
@@ -56,6 +81,7 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       tasksProjectId: projectId,
       tasksStatus: 'loading',
       tasks: state.tasksProjectId === projectId ? state.tasks : [],
+      checkedTaskIds: state.tasksProjectId === projectId ? state.checkedTaskIds : [],
     }));
     try {
       const tasks = await tasksApi.listTasks(projectId);
@@ -72,7 +98,8 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     }
   },
 
-  clearTasks: () => set({ tasks: [], tasksProjectId: null, tasksStatus: 'idle' }),
+  clearTasks: () =>
+    set({ tasks: [], tasksProjectId: null, tasksStatus: 'idle', checkedTaskIds: [] }),
 
   createTask: async (input) => {
     if (get().taskCreating) return false;
@@ -106,6 +133,61 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
         description: messageOf(error, 'Something went wrong. Try again.'),
       });
       return false;
+    }
+  },
+
+  moveTasks: (changes) => {
+    const byId = new Map(get().tasks.map((task) => [task.id, task]));
+    // Skip what did not change (a click on a bar, a drag that ended where it began).
+    const moves = changes.filter((change) => {
+      const task = byId.get(change.id);
+      return (
+        task &&
+        (task.startDate.slice(0, 10) !== change.startDate ||
+          task.endDate.slice(0, 10) !== change.endDate)
+      );
+    });
+    if (moves.length === 0) return;
+
+    const before = new Map(moves.map((move) => [move.id, byId.get(move.id)!]));
+    const ticket = new Map<string, number>();
+    for (const move of moves) {
+      const next = (saveCounter.get(move.id) ?? 0) + 1;
+      saveCounter.set(move.id, next);
+      ticket.set(move.id, next);
+    }
+    const newest = (id: string) => saveCounter.get(id) === ticket.get(id);
+
+    // Optimistic: the store has the new dates before any request leaves.
+    const moved = new Map(moves.map((move) => [move.id, move]));
+    set((state) => ({
+      tasks: state.tasks.map((task) => {
+        const move = moved.get(task.id);
+        return move ? { ...task, startDate: move.startDate, endDate: move.endDate } : task;
+      }),
+    }));
+
+    for (const move of moves) {
+      void tasksApi
+        .updateTask(move.id, { startDate: move.startDate, endDate: move.endDate })
+        .then((saved) => {
+          if (!newest(move.id)) return;
+          set((state) => ({
+            tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)),
+          }));
+        })
+        .catch((error: unknown) => {
+          if (!newest(move.id)) return;
+          const old = before.get(move.id);
+          if (old) {
+            set((state) => ({
+              tasks: state.tasks.map((task) => (task.id === old.id ? old : task)),
+            }));
+          }
+          toast.error("Couldn't save the new dates", {
+            description: messageOf(error, 'The task went back to its old dates.'),
+          });
+        });
     }
   },
 
