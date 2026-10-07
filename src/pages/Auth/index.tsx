@@ -1,4 +1,4 @@
-import { useAppStore } from '../../store/auth-store';
+import { useAppStore } from '../../store/app-store';
 
 const Auth = () => {
   return (

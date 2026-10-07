@@ -1,5 +1,4 @@
-import { create, type StateCreator } from 'zustand';
-import { devtools } from 'zustand/middleware';
+import { type StateCreator } from 'zustand';
 
 interface User {
   id: string;
@@ -7,22 +6,15 @@ interface User {
   email: string;
   // Add other user properties as needed
 }
-interface AuthSlice {
+
+export interface AuthSlice {
   user: User | null;
   signIn: (user: User) => void;
   signOut: () => void;
 }
 
-type AppState = AuthSlice;
-
-const createAuthSlice: StateCreator<AuthSlice> = (set) => ({
+export const createAuthSlice: StateCreator<AuthSlice> = (set) => ({
   user: null,
   signIn: (user: User) => set({ user }),
   signOut: () => set({ user: null }),
 });
-
-export const useAppStore = create<AppState>()(
-  devtools((...a) => ({
-    ...createAuthSlice(...a),
-  })),
-);
