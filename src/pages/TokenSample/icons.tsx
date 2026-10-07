@@ -76,9 +76,68 @@ export const CopyIcon = () => (
   </svg>
 );
 
+export const MinusIcon = () => (
+  <svg {...base}>
+    <path d="M3 8h10" />
+  </svg>
+);
+
+export const ZoomInIcon = () => (
+  <svg {...base}>
+    <circle cx="7" cy="7" r="4.5" />
+    <path d="M10.5 10.5L14 14M7 5v4M5 7h4" />
+  </svg>
+);
+
+export const ArrowRightIcon = () => (
+  <svg {...base}>
+    <path d="M3 8h10M9.5 4.5L13 8l-3.5 3.5" />
+  </svg>
+);
+
+export const LinkIcon = () => (
+  <svg {...base}>
+    <path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1" />
+  </svg>
+);
+
+export const MagnetIcon = () => (
+  <svg {...base}>
+    <path d="M3 3v5a5 5 0 0 0 10 0V3H10v5a2 2 0 0 1-4 0V3zM3 5.5h3M10 5.5h3" />
+  </svg>
+);
+
+export const TodayIcon = () => (
+  <svg {...base}>
+    <path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10" />
+  </svg>
+);
+
 export const ChevronRightIcon = () => (
   <svg {...base}>
     <path d="M6 3.5l4.5 4.5L6 12.5" />
+  </svg>
+);
+
+export const LockIcon = () => (
+  <svg {...base}>
+    <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+  </svg>
+);
+
+export const RowsIcon = () => (
+  <svg {...base}>
+    <rect x="2.5" y="3" width="11" height="10" rx="1.5" />
+    <path d="M2.5 6.5h11M2.5 9.5h11" />
+  </svg>
+);
+
+export const PercentIcon = () => (
+  <svg {...base}>
+    <path d="M12 4L4 12" />
+    <circle cx="5" cy="5" r="1.5" />
+    <circle cx="11" cy="11" r="1.5" />
   </svg>
 );
 

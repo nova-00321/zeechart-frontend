@@ -14,7 +14,7 @@ import {
 } from './chart-data';
 import { createCellHost } from './chart-cell-host';
 import { useChartColors, withAlpha } from './chart-colors';
-import ChartControlBarPlaceholder from './ChartControlBarPlaceholder';
+import ChartControlBar from './ChartControlBar';
 import ChartTooltip, { type ChartHover } from './ChartTooltip';
 import EditTaskModal from './EditTaskModal';
 import TaskRow from './TaskRow';
@@ -314,7 +314,7 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
       aria-label="Chart"
       className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-card shadow-card"
     >
-      <ChartControlBarPlaceholder />
+      <ChartControlBar />
       <div
         ref={frameRef}
         aria-label="Timeline"
