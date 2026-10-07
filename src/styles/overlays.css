@@ -1,6 +1,6 @@
 /*
  * Floating layers: menus (Dropdown, Context menu; Select later), dialogs and
- * tooltips. z-index bands: menus 200 · dialogs 300 · tooltips 400 · popovers 3000
+ * tooltips. z-index bands: menus 200 · dialogs 300 · tooltips 400 · popovers 3000 · toasts 5000
  * (popovers sit above dialogs so a date picker works inside a Modal).
  * Styled through the data-* attributes Radix sets, so keyboard and mouse
  * highlighting look identical:
@@ -233,5 +233,125 @@
 
   &[data-state='open'] {
     animation: zc-fade-in 120ms ease-out;
+  }
+}
+
+/* ===========================================================================
+ * Toast
+ * Feedback colors come from the success / danger / info-neutral tokens, the same
+ * pairing as the inline feedback messages (text, soft fill, line).
+ * z-index 5000 keeps toasts above menus, dialogs, tooltips and popovers.
+ * ======================================================================== */
+
+@keyframes zc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes zc-toast-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+@keyframes zc-toast-swipe-out {
+  from {
+    transform: translateX(var(--radix-toast-swipe-end-x));
+  }
+  to {
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+
+/* Fixed stack in the bottom-right corner. */
+@utility toast-viewport {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 5000;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+}
+
+@utility surface-toast {
+  --toast-c: --theme(--color-ink-body);
+  --toast-soft: --theme(--color-card);
+  --toast-line: --theme(--color-line-strong);
+
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--toast-line);
+  border-radius: 0.75rem;
+  background-color: var(--toast-soft);
+  box-shadow: --theme(--shadow-toast);
+  color: var(--toast-c);
+
+  &[data-variant='success'] {
+    --toast-c: --theme(--color-success);
+    --toast-soft: --theme(--color-success-soft);
+    --toast-line: --theme(--color-success-line);
+  }
+
+  &[data-variant='error'] {
+    --toast-c: --theme(--color-danger);
+    --toast-soft: --theme(--color-danger-soft);
+    --toast-line: --theme(--color-danger-line);
+  }
+
+  &[data-state='open'] {
+    animation: zc-toast-in 200ms ease-out;
+  }
+
+  &[data-state='closed'] {
+    animation: zc-toast-out 200ms ease-in forwards;
+  }
+
+  &[data-swipe='move'] {
+    transform: translateX(var(--radix-toast-swipe-move-x));
+  }
+
+  &[data-swipe='cancel'] {
+    transform: none;
+    transition: transform 200ms ease-out;
+  }
+
+  &[data-swipe='end'] {
+    animation: zc-toast-swipe-out 120ms ease-out forwards;
+  }
+}
+
+@utility toast-title {
+  font-size: --theme(--text-body);
+  line-height: --theme(--text-body--line-height);
+  font-weight: 600;
+}
+
+@utility toast-description {
+  font-size: --theme(--text-caption);
+  line-height: --theme(--text-caption--line-height);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-toast {
+    animation: none !important;
+    transition: none !important;
   }
 }

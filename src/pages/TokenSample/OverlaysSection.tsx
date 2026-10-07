@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ContextMenu from '../../components/ui/ContextMenu';
 import Modal from '../../components/ui/Modal';
 import Tooltip from '../../components/ui/Tooltip';
+import { toast } from '../../store/toast-store';
 import { CopyIcon, PlusIcon, TrashIcon } from './icons';
 import { Section, Specimen } from './Specimen';
 
@@ -13,12 +14,12 @@ export default function OverlaysSection() {
   return (
     <Section
       id="overlays"
-      title="Modal, Context menu, Tooltip"
+      title="Modal, Context menu, Tooltip, Toast"
       description={
         <>
           React components in <code className="font-mono">src/components/ui/</code> built on Radix.
-          Layers stack menus 200 · dialogs 300 · tooltips 400. Styles live in{' '}
-          <code className="font-mono">src/styles/overlays.css</code>.
+          Layers stack menus 200 · dialogs 300 · tooltips 400 · popovers 3000 · toasts 5000. Styles
+          live in <code className="font-mono">src/styles/overlays.css</code>.
         </>
       }
     >
@@ -203,6 +204,50 @@ export default function OverlaysSection() {
             <TrashIcon />
           </button>
         </Tooltip>
+      </Specimen>
+
+      <Specimen
+        title="Toast"
+        component="toast.success / error / info  +  <Toaster>"
+        classes={['surface-toast', 'toast-viewport', 'toast-title', 'toast-description']}
+        note="Appears bottom-right, stays 4s (errors 8s), pauses on hover or focus, swipe right or press Esc to dismiss, F8 jumps to the stack. <Toaster /> is mounted once in App.tsx."
+        code={`import { toast } from '../store/toast-store';
+
+toast.success('Project created', { description: '“Website redesign” is ready.' });
+toast.error("Couldn't load projects", {
+  description: 'Check that the backend is running.',
+  action: { label: 'Retry', onClick: reload },
+});
+toast.info('Draft saved');`}
+      >
+        <button
+          type="button"
+          className="btn btn-success"
+          onClick={() =>
+            toast.success('Project created', { description: '“Website redesign” is ready.' })
+          }
+        >
+          Success
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger"
+          onClick={() =>
+            toast.error("Couldn't load projects", {
+              description: 'Check that the backend is running.',
+              action: { label: 'Retry', onClick: () => toast.info('Retrying…') },
+            })
+          }
+        >
+          Error with action
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => toast.info('Draft saved')}
+        >
+          Info
+        </button>
       </Specimen>
     </Section>
   );
