@@ -3,22 +3,36 @@ import '@xpyjs/gantt-react/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dependency, DependencyType, Task } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
+import { toIsoDate } from '../../components/ui/calendar';
+import Tooltip from '../../components/ui/Tooltip';
 import { toast } from '../../store/toast-store';
-import {
-  buildChartData,
-  chartRange,
-  endMarker,
-  fillerRows,
-  isFiller,
-  type ChartItem,
-} from './chart-data';
+import { ExitFullscreenIcon, FullscreenIcon } from '../TokenSample/icons';
+import { buildChartData, endMarker, fillerRows, isFiller, type ChartItem } from './chart-data';
 import { createCellHost } from './chart-cell-host';
 import {
+  axisDateOf,
+  dateInCenter,
+  isEmptyGrid,
+  layoutNow,
+  scrollDateToCenter,
+  scrollLeftOf,
+  scrollToPosition,
+  scrollToX,
+  scrollTopOf,
+  stopTodayBounce,
+  type AxisDate,
+} from './chart-scroll';
+import { effectiveRange, rangeIncluding, scaleFor } from './chart-view';
+import {
   barLabels,
+  clearBadgeHover,
   clearLinkSelection,
   installChartPatches,
+  actOnBadge,
+  isOverBadge,
   LINK_WIDTH,
   linkLags,
+  updateBadgeHover,
 } from './chart-konva';
 import { useChartColors, withAlpha } from './chart-colors';
 import ChartControlBar from './ChartControlBar';
@@ -54,8 +68,6 @@ interface ChartBoardProps {
   tasks?: readonly Task[];
   /** Links to draw instead of the selected project's. */
   dependencies?: readonly Dependency[];
-  /** Width of a gridline step: one day or one week. */
-  unit?: 'day' | 'week';
 }
 
 // The timeline: a date header on top, the task list on the left (our TaskRow, in the chart's own
@@ -66,7 +78,6 @@ interface ChartBoardProps {
 export default function ChartBoard({
   tasks: tasksProp,
   dependencies: dependenciesProp,
-  unit = 'day',
 }: ChartBoardProps) {
   const storeTasks = useAppStore((state) => state.tasks);
   const storeDependencies = useAppStore((state) => state.dependencies);
@@ -83,7 +94,11 @@ export default function ChartBoard({
   const [syncKey, setSyncKey] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const taskRows = useMemo(() => buildChartData(tasks), [tasks, syncKey]);
-  const range = useMemo(() => chartRange(tasks), [tasks]);
+  // The view comes from the store (the toolbar changes it): how far the timeline is zoomed, and
+  // the days it covers when the user has chosen them.
+  const zoom = useAppStore((state) => state.zoom);
+  const visibleRange = useAppStore((state) => state.visibleRange);
+  const range = useMemo(() => effectiveRange(tasks, visibleRange), [tasks, visibleRange]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = tasks.find((task) => task.id === editingId);
 
@@ -91,15 +106,22 @@ export default function ChartBoard({
   // grid reaches the bottom instead of stopping under the last task.
   const frameRef = useRef<HTMLDivElement>(null);
   const [fitRows, setFitRows] = useState(0);
+  // The width the timeline has beside the task list; the most zoomed-out view fits a year in it.
+  const [timelineWidth, setTimelineWidth] = useState(0);
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    const measure = () => setFitRows(Math.ceil((frame.clientHeight - HEADER_HEIGHT) / ROW_HEIGHT));
+    const measure = () => {
+      setFitRows(Math.ceil((frame.clientHeight - HEADER_HEIGHT) / ROW_HEIGHT));
+      setTimelineWidth(frame.clientWidth - TABLE_WIDTH);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);
+  // How the timeline counts (days, weeks, months) and how wide a day is, from the zoom.
+  const scale = useMemo(() => scaleFor(zoom, timelineWidth), [zoom, timelineWidth]);
   const data = useMemo(
     () => [...taskRows, ...fillerRows(fitRows - tasks.length - 1), endMarker(range.endTime)],
     [taskRows, fitRows, tasks.length, range.endTime],
@@ -127,6 +149,155 @@ export default function ChartBoard({
     const timer = setTimeout(() => ganttRef.current?.jumpTo(), 100);
     return () => clearTimeout(timer);
   }, [selectedProjectId]);
+
+  // --- Full screen -------------------------------------------------------------------------------
+  // The chart panel covers the whole window, and the browser goes full screen with it (Esc leaves
+  // both). The panel is laid over the page and not itself made the full-screen element: the date
+  // picker, tooltips and dialogs are drawn on the page body, and a full-screen element hides them.
+  const [expanded, setExpanded] = useState(false);
+  const toggleExpanded = () => {
+    if (expanded) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      setExpanded(false);
+    } else {
+      // Without full screen (refused, or not supported) the panel still fills the window.
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+      setExpanded(true);
+    }
+  };
+  useEffect(() => {
+    if (!expanded) return;
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setExpanded(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      // When the browser is not full screen it does not take Esc itself, so the panel does.
+      if (event.key === 'Escape' && !document.fullscreenElement && !event.defaultPrevented) {
+        setExpanded(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, [expanded]);
+
+  // --- Zoom, range, today and panning ---------------------------------------------------------
+  const viewportWidth = useCallback(() => (frameRef.current?.clientWidth ?? 0) - TABLE_WIDTH, []);
+  const instanceOf = useCallback(() => ganttRef.current?.getInstance() ?? undefined, []);
+
+  // Zooming keeps the day in the middle of the view in the middle. It is read the moment the zoom
+  // changes (before the chart is laid out again) and put back once the new scale is in place.
+  const centerBeforeZoom = useRef<AxisDate | undefined>(undefined);
+  useEffect(
+    () =>
+      useAppStore.subscribe((state, previous) => {
+        if (state.zoom !== previous.zoom) {
+          centerBeforeZoom.current = dateInCenter(instanceOf(), viewportWidth());
+        }
+      }),
+    [instanceOf, viewportWidth],
+  );
+  useEffect(() => {
+    const date = centerBeforeZoom.current;
+    if (!date) return;
+    centerBeforeZoom.current = undefined;
+    // The chart has the new scale by now; lay it out, then scroll to where that day is.
+    layoutNow(instanceOf());
+    scrollDateToCenter(instanceOf(), date, viewportWidth());
+  }, [scale.pixelsPerDay, instanceOf, viewportWidth]);
+
+  const centerOnToday = useCallback(() => {
+    const today = axisDateOf(instanceOf(), toIsoDate(new Date()));
+    if (today) scrollDateToCenter(instanceOf(), today, viewportWidth());
+  }, [instanceOf, viewportWidth]);
+
+  // Jump to today: scroll the view to it. When today is outside the days the timeline covers, the
+  // range is made longer first and the view goes to today once the chart has it.
+  const jumpAfterRange = useRef(false);
+  const jumpToToday = useCallback(() => {
+    const today = toIsoDate(new Date());
+    if (today < range.startTime || today > range.endTime) {
+      jumpAfterRange.current = true;
+      useAppStore.getState().setVisibleRange(rangeIncluding(range, today));
+      return;
+    }
+    centerOnToday();
+  }, [range, centerOnToday]);
+
+  // A new range chosen by the user (or fitted, or lengthened for today): show its beginning, or
+  // today when that is why it changed. The first run is the chart opening, which has its own jump.
+  const firstRange = useRef(true);
+  useEffect(() => {
+    if (firstRange.current) {
+      firstRange.current = false;
+      return;
+    }
+    layoutNow(instanceOf());
+    if (jumpAfterRange.current) {
+      jumpAfterRange.current = false;
+      centerOnToday();
+    } else {
+      scrollToX(instanceOf(), 0);
+    }
+  }, [visibleRange, centerOnToday, instanceOf]);
+
+  // Another project: its own range, not the last one's.
+  const lastProject = useRef(selectedProjectId);
+  useEffect(() => {
+    if (lastProject.current !== selectedProjectId) {
+      lastProject.current = selectedProjectId;
+      useAppStore.getState().setVisibleRange(null);
+    }
+  }, [selectedProjectId]);
+
+  // Panning: pressing on the empty grid and dragging scrolls the timeline, sideways and up or down. A press on a
+  // bar, a link or a link dot is theirs, not a pan.
+  const panFrom = useRef<{ x: number; y: number; scrollX: number; scrollY: number } | null>(null);
+  useEffect(() => {
+    const move = (event: MouseEvent) => {
+      const from = panFrom.current;
+      if (!from) return;
+      // The timeline follows the pointer: dragging left or up shows what is to the right or below.
+      scrollToPosition(instanceOf(), {
+        x: from.scrollX - (event.clientX - from.x),
+        y: from.scrollY - (event.clientY - from.y),
+      });
+    };
+    const stop = () => {
+      if (!panFrom.current) return;
+      panFrom.current = null;
+      document.body.style.cursor = '';
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', stop);
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', stop);
+      stop();
+    };
+  }, [instanceOf]);
+  const startPan = useCallback(
+    (event: React.MouseEvent) => {
+      if (event.button !== 0 || (event.target as HTMLElement).tagName !== 'CANVAS') return;
+      const instance = instanceOf();
+      if (!instance || !isEmptyGrid(instance, event)) return;
+      panFrom.current = {
+        x: event.clientX,
+        y: event.clientY,
+        scrollX: scrollLeftOf(instance),
+        scrollY: scrollTopOf(instance),
+      };
+      document.body.style.cursor = 'grabbing';
+    },
+    [instanceOf],
+  );
 
   // --- Bar interactions -----------------------------------------------------------------------
   // The chart moves and resizes bars itself (snapping to whole days, never past the other end,
@@ -176,8 +347,33 @@ export default function ChartBoard({
   // A click on empty chart (the canvas, not the task list) clears the selection. Not a click on a
   // bar (told apart by its timestamp), and not the click that ends a drag (the pointer moved).
   const pressedAt = useRef({ x: 0, y: 0 });
-  const rememberPress = useCallback((event: React.MouseEvent) => {
-    pressedAt.current = { x: event.clientX, y: event.clientY };
+  const rememberPress = useCallback(
+    (event: React.MouseEvent) => {
+      // A lag badge has priority over what is under it: no pan, no bar or line press.
+      if (isOverBadge(event)) {
+        event.stopPropagation();
+        event.nativeEvent.stopPropagation();
+        return;
+      }
+      pressedAt.current = { x: event.clientX, y: event.clientY };
+      startPan(event);
+    },
+    [startPan],
+  );
+  // The pointer moving over the timeline, seen before the chart sees it. Over a lag badge the chart
+  // does not get it, so the line that runs under the badge is not hovered instead of the badge's.
+  const holdBadgePriority = useCallback((event: React.MouseEvent) => {
+    if (updateBadgeHover(event)) {
+      event.stopPropagation();
+      event.nativeEvent.stopPropagation();
+    }
+  }, []);
+  // A click or right-click on a badge is one on its link.
+  const clickBadge = useCallback((event: React.MouseEvent, type: 'click' | 'contextmenu') => {
+    if (!actOnBadge(event.nativeEvent, type)) return;
+    event.stopPropagation();
+    event.nativeEvent.stopPropagation();
+    if (type === 'contextmenu') event.preventDefault();
   }, []);
   const clearOnEmptyClick = useCallback(
     (event: React.MouseEvent) => {
@@ -376,7 +572,8 @@ export default function ChartBoard({
         children: 'children',
         type: 'type',
       },
-      unit,
+      // Days, weeks or months, and how wide a cell is, from the zoom.
+      scaleUnit: scale.scaleUnit,
       primaryColor: colors.accent,
       resize: { enabled: true },
       row: { height: ROW_HEIGHT, indent: 16 },
@@ -449,6 +646,11 @@ export default function ChartBoard({
           // Body: move the task. Edges: change only the start or only the end. Whole days.
           enabled: (row) => !isFiller(row.data),
           byUnit: true,
+          // A bar cannot be dragged past the ends of the timeline. Without this, holding a bar's edge
+          // at the end made the chart add days to the timeline again and again while the view crept
+          // along, and the whole timeline shook to the right. The range is changed with the date
+          // range picker, or by editing the task's dates.
+          lock: true,
           // The grips at the two ends are shown faintly while the pointer is over the bar.
           single: { left: true, right: true, opacity: 0.4 },
           // Moving a task inside a group stretches the group if it leaves the group's dates.
@@ -501,8 +703,18 @@ export default function ChartBoard({
       drag: { enabled: false },
       expand: { show: true, enabled: true },
     }),
-    [data, unit, colors, cells, range, links],
+    [data, scale, colors, cells, range, links],
   );
+
+  // The chart creates the "today" marker (and its endless bobbing) when it first draws, and again
+  // if it is rebuilt: look for it for a moment after every change of options and stop it.
+  useEffect(() => {
+    let tries = 0;
+    const timer = setInterval(() => {
+      if (stopTodayBounce(instanceOf()) || ++tries > 25) clearInterval(timer);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [options, instanceOf]);
 
   const empty = taskRows.length === 0;
   const message = !(tasksProp || selectedProjectId)
@@ -517,14 +729,21 @@ export default function ChartBoard({
   return (
     <section
       aria-label="Chart"
-      className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-card shadow-card"
+      // Full screen sits under menus (200), dialogs (300), popovers and tooltips.
+      className={`flex min-h-80 flex-1 flex-col overflow-hidden bg-card ${
+        expanded ? 'fixed inset-0 z-[100]' : 'relative rounded-xl border border-line shadow-card'
+      }`}
     >
-      <ChartControlBar />
+      <ChartControlBar onJumpToToday={jumpToToday} granularity={scale.granularity} />
       <div
         ref={frameRef}
         aria-label="Timeline"
         className="relative min-h-72 flex-1"
         onMouseDownCapture={rememberPress}
+        onMouseMoveCapture={holdBadgePriority}
+        onClickCapture={(event) => clickBadge(event, 'click')}
+        onContextMenuCapture={(event) => clickBadge(event, 'contextmenu')}
+        onMouseLeave={clearBadgeHover}
         onClick={clearOnEmptyClick}
       >
         <XGanttReact
@@ -549,6 +768,20 @@ export default function ChartBoard({
             {message.hint && <p className="text-body text-ink-muted">{message.hint}</p>}
           </div>
         )}
+      </div>
+
+      <div className="absolute right-5 bottom-8 z-10">
+        <Tooltip content={expanded ? 'Exit full screen' : 'Full screen'} side="left">
+          <button
+            type="button"
+            aria-label={expanded ? 'Exit full screen' : 'Show the chart full screen'}
+            aria-pressed={expanded}
+            onClick={toggleExpanded}
+            className="grid size-10 place-items-center rounded-full bg-ink text-card shadow-card transition-opacity hover:opacity-85 [&>svg]:size-5"
+          >
+            {expanded ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+          </button>
+        </Tooltip>
       </div>
 
       <ChartTooltip hover={hover} />

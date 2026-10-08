@@ -177,3 +177,17 @@ export const ExpandIcon = () => (
     <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />
   </svg>
 );
+
+/** Four corners pointing out: show something full screen. */
+export const FullscreenIcon = () => (
+  <svg {...base}>
+    <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+  </svg>
+);
+
+/** Four corners pointing in: leave full screen. */
+export const ExitFullscreenIcon = () => (
+  <svg {...base}>
+    <path d="M6 2.5V6H2.5M10 2.5V6h3.5M13.5 10H10v3.5M2.5 10H6v3.5" />
+  </svg>
+);
