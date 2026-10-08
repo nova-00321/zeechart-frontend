@@ -654,6 +654,8 @@ export default function ChartBoard({
       scaleUnit: scale.scaleUnit,
       primaryColor: colors.accent,
       resize: { enabled: true },
+      // Scrolling is by dragging the chart and the wheel; no scrollbars are drawn over it.
+      scrollbar: { showHorizontal: false, showVertical: false },
       row: { height: ROW_HEIGHT, indent: 16 },
       header: {
         height: HEADER_HEIGHT,

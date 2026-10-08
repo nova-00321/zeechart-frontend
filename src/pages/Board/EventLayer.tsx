@@ -2,7 +2,7 @@ import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ProjectEvent } from '../../api/types';
 import Tooltip from '../../components/ui/Tooltip';
 import { PlusIcon } from '../TokenSample/icons';
-import { addDaysIso, dayAtLeft, leftOfDay } from './chart-axis';
+import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from './chart-axis';
 import type { EventLayout } from './event-layout';
 import { formatDay } from './task-format';
 
@@ -42,6 +42,9 @@ function packLines(events: readonly ProjectEvent[]) {
   return { line, count: Math.max(1, ends.length) };
 }
 
+/** Moves with the chart's horizontal scroll, which the layout hook writes to the frame (--ev-x). */
+const SCROLLED_X = { transform: 'translateX(calc(var(--ev-x, 0) * -1px))' };
+
 interface BandsProps {
   layout: EventLayout | null;
   events: readonly ProjectEvent[];
@@ -63,21 +66,23 @@ export function EventBands({ layout, events, headerHeight }: BandsProps) {
         height: Math.max(0, chart.height - headerHeight),
       }}
     >
-      {events.map((event) => {
-        const box = layout.boxes[event.id];
-        if (!box) return null;
-        return (
-          <div
-            key={event.id}
-            className="absolute inset-y-0"
-            style={{
-              left: box.left,
-              width: box.width,
-              backgroundColor: `color-mix(in srgb, ${event.color} 13%, transparent)`,
-            }}
-          />
-        );
-      })}
+      <div className="absolute inset-0 will-change-transform" style={SCROLLED_X}>
+        {events.map((event) => {
+          const box = layout.boxes[event.id];
+          if (!box) return null;
+          return (
+            <div
+              key={event.id}
+              className="absolute inset-y-0"
+              style={{
+                left: box.left,
+                width: box.width,
+                backgroundColor: `color-mix(in srgb, ${event.color} 13%, transparent)`,
+              }}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -122,7 +127,7 @@ export function EventStrip({
   // The event's own dates when its drag began, to tell a real change from a click on the grip.
   const dragFrom = useRef<{ startDate: string; endDate: string } | null>(null);
   if (!layout) return null;
-  const { chart, scrollX, scrollY } = layout;
+  const { chart } = layout;
   const { line, count } = packLines(events);
   const barHeight = Math.min(26, Math.floor((rowHeight - 8 - (count - 1) * 2) / count));
 
@@ -142,7 +147,7 @@ export function EventStrip({
     const nextDayStart = leftOfDay(instance, addDaysIso(first, 1));
     if (!strip || dayStart === undefined || nextDayStart === undefined) return null;
     const x = drag.clientX - strip.getBoundingClientRect().left;
-    const boundary = dayAtLeft(instance, scrollX + x + (nextDayStart - dayStart) / 2);
+    const boundary = dayAtLeft(instance, scrollOf(instance).x + x + (nextDayStart - dayStart) / 2);
     if (!boundary) return null;
     if (edge === 'start') {
       return { id: event.id, startDate: boundary > last ? last : boundary, endDate: last };
@@ -204,58 +209,63 @@ export function EventStrip({
         aria-label="Events"
         title="Click a day to add an event"
         className="pointer-events-auto absolute inset-x-0 cursor-copy hover:bg-accent-soft/40"
-        style={{ top: -scrollY, height: rowHeight }}
+        style={{ top: 'calc(var(--ev-y, 0) * -1px)', height: rowHeight }}
         onClick={(click) => {
           // A click on a bar is the bar's; this is a click on the empty lane.
           if (click.target !== click.currentTarget) return;
-          const day = dayAtLeft(instanceOf(), scrollX + click.nativeEvent.offsetX);
+          const day = dayAtLeft(instanceOf(), scrollOf(instanceOf()).x + click.nativeEvent.offsetX);
           if (day) onCreate(day);
         }}
       >
-        {events.map((event) => {
-          const box = layout.boxes[event.id];
-          if (!box) return null;
-          return (
-            <Tooltip key={event.id} content={`${event.name} · ${describe(event)}`} side="bottom">
-              <button
-                type="button"
-                aria-label={`Event ${event.name}, ${describe(event)}`}
-                className="absolute flex cursor-pointer items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm hover:brightness-95"
-                style={{
-                  left: box.left,
-                  width: box.width,
-                  top: 4 + (line[event.id] ?? 0) * (barHeight + 2),
-                  height: barHeight,
-                  backgroundColor: event.color,
-                  color: textOn(event.color),
-                  fontSize: barHeight >= 18 ? 11 : 10,
-                }}
-                onClick={(click) => {
-                  click.stopPropagation();
-                  onEdit(event);
-                }}
-              >
-                {/* On a crowded lane the bars are too thin for text; the tooltip names them. */}
-                {barHeight >= 14 && (
-                  <span className="min-w-0 flex-1 truncate text-center">{event.name}</span>
-                )}
-                {/* The two ends are grips: drag one to change the first or the last day. */}
-                <span
-                  role="presentation"
-                  className="absolute inset-y-0 left-0 cursor-ew-resize touch-none hover:bg-black/20"
-                  style={{ width: gripWidth(box.width) }}
-                  {...gripHandlers(event, 'start')}
-                />
-                <span
-                  role="presentation"
-                  className="absolute inset-y-0 right-0 cursor-ew-resize touch-none hover:bg-black/20"
-                  style={{ width: gripWidth(box.width) }}
-                  {...gripHandlers(event, 'end')}
-                />
-              </button>
-            </Tooltip>
-          );
-        })}
+        <div
+          className="pointer-events-none absolute inset-0 will-change-transform"
+          style={SCROLLED_X}
+        >
+          {events.map((event) => {
+            const box = layout.boxes[event.id];
+            if (!box) return null;
+            return (
+              <Tooltip key={event.id} content={`${event.name} · ${describe(event)}`} side="bottom">
+                <button
+                  type="button"
+                  aria-label={`Event ${event.name}, ${describe(event)}`}
+                  className="pointer-events-auto absolute flex cursor-pointer items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm hover:brightness-95"
+                  style={{
+                    left: box.left,
+                    width: box.width,
+                    top: 4 + (line[event.id] ?? 0) * (barHeight + 2),
+                    height: barHeight,
+                    backgroundColor: event.color,
+                    color: textOn(event.color),
+                    fontSize: barHeight >= 18 ? 11 : 10,
+                  }}
+                  onClick={(click) => {
+                    click.stopPropagation();
+                    onEdit(event);
+                  }}
+                >
+                  {/* On a crowded lane the bars are too thin for text; the tooltip names them. */}
+                  {barHeight >= 14 && (
+                    <span className="min-w-0 flex-1 truncate text-center">{event.name}</span>
+                  )}
+                  {/* The two ends are grips: drag one to change the first or the last day. */}
+                  <span
+                    role="presentation"
+                    className="absolute inset-y-0 left-0 cursor-ew-resize touch-none hover:bg-black/20"
+                    style={{ width: gripWidth(box.width) }}
+                    {...gripHandlers(event, 'start')}
+                  />
+                  <span
+                    role="presentation"
+                    className="absolute inset-y-0 right-0 cursor-ew-resize touch-none hover:bg-black/20"
+                    style={{ width: gripWidth(box.width) }}
+                    {...gripHandlers(event, 'end')}
+                  />
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
