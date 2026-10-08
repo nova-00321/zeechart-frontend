@@ -1,12 +1,12 @@
 /*
- * Form controls: text inputs, selects, textareas, switches.
+ * Form controls: text inputs, selects, textareas, switches, sliders.
  *
  *   <input class="input" />                  default
  *   <input class="input input-sm" />         small
  *   <input class="input" aria-invalid="true" /> error state
  *   <div class="field"><label class="field-label">…</label> <input class="input"> <p class="field-hint">…</p></div>
  *
- * React wrappers: src/components/ui/Input.tsx, Toggle.tsx, DatePicker.tsx.
+ * React wrappers: src/components/ui/Input.tsx, Toggle.tsx, DatePicker.tsx, Slider.tsx.
  */
 
 @utility input {
@@ -198,6 +198,72 @@
 
   &:disabled {
     opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* ---- Slider (Radix Slider: root > track > range, + thumb) ---------------- */
+
+@utility slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 1.25rem;
+  touch-action: none;
+  user-select: none;
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility slider-track {
+  position: relative;
+  flex-grow: 1;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background-color: --theme(--color-line-strong);
+}
+
+/* The filled part, from min to the thumb. */
+@utility slider-range {
+  position: absolute;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: --theme(--color-accent);
+}
+
+@utility slider-thumb {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid --theme(--color-accent);
+  border-radius: 9999px;
+  background-color: --theme(--color-card);
+  box-shadow: --theme(--shadow-control);
+  cursor: grab;
+  transition: box-shadow 150ms;
+
+  &:hover {
+    box-shadow: 0 0 0 4px --theme(--color-accent-soft);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid --theme(--color-focus);
+    outline-offset: 2px;
+  }
+
+  &[data-disabled] {
     cursor: not-allowed;
   }
 
