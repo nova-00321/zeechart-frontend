@@ -91,9 +91,50 @@ function messageOf(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Whether two copies of a task are the same as far as anything on screen goes. The server's answer
+ * to a save differs from what the app already shows only in `updatedAt`; putting it in the store
+ * anyway makes the chart rebuild itself (its bars vanish for a moment) to draw the same thing.
+ */
+function sameTask(a: Task, b: Task): boolean {
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.description === b.description &&
+    a.startDate.slice(0, 10) === b.startDate.slice(0, 10) &&
+    a.endDate.slice(0, 10) === b.endDate.slice(0, 10) &&
+    a.progress === b.progress &&
+    a.priority === b.priority &&
+    a.color === b.color &&
+    a.type === b.type &&
+    a.parentId === b.parentId &&
+    a.order === b.order &&
+    a.projectId === b.projectId
+  );
+}
+
+const sameTasks = (a: readonly Task[], b: readonly Task[]) =>
+  a.length === b.length && a.every((task, index) => sameTask(task, b[index]!));
+
+const sameLinks = (a: readonly Dependency[], b: readonly Dependency[]) =>
+  a.length === b.length &&
+  a.every((link, index) => {
+    const other = b[index]!;
+    return (
+      link.id === other.id &&
+      link.fromTaskId === other.fromTaskId &&
+      link.toTaskId === other.toTaskId &&
+      link.type === other.type &&
+      link.lagDays === other.lagDays
+    );
+  });
+
 // Counts the saves sent per task. Several drags of one task can be in flight at once; only the
 // newest one may overwrite the store with its answer or put the old dates back.
 const saveCounter = new Map<string, number>();
+// Counts the drags. A reload that began before the latest drag must not put its answer over the
+// dates that drag has already drawn.
+let moveCount = 0;
 
 export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
   tasks: [],
@@ -133,7 +174,13 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       set({ tasksStatus: 'error' });
       toast.error("Couldn't load the tasks", {
         description: messageOf(error, 'Something went wrong. Try again.'),
-        action: { label: 'Retry', onClick: () => void get().fetchTasks(projectId) },
+        // Only while that project is still the one on screen: the toast outlives a project switch.
+        action: {
+          label: 'Retry',
+          onClick: () => {
+            if (get().tasksProjectId === projectId) void get().fetchTasks(projectId);
+          },
+        },
       });
     }
   },
@@ -176,7 +223,7 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       // New dates can move other tasks (a group's tasks, the successors of a linked task).
       if (
         (patch.startDate || patch.endDate) &&
-        (saved.type === 'group' || get().dependencies.length > 0)
+        (saved.type === 'group' || saved.parentId || get().dependencies.length > 0)
       ) {
         void get().refreshTasks();
       }
@@ -192,12 +239,16 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
   refreshTasks: async () => {
     const projectId = get().tasksProjectId;
     if (!projectId) return;
+    const startedAt = moveCount;
     try {
       const [tasks, dependencies] = await Promise.all([
         tasksApi.listTasks(projectId),
         dependenciesApi.listDependencies(projectId),
       ]);
-      if (get().tasksProjectId !== projectId) return;
+      if (get().tasksProjectId !== projectId || startedAt !== moveCount) return;
+      // The server agrees with what is shown (the usual case after a drag): change nothing.
+      const state = get();
+      if (sameTasks(state.tasks, tasks) && sameLinks(state.dependencies, dependencies)) return;
       set({ tasks, dependencies });
     } catch (error) {
       console.error(error);
@@ -260,6 +311,7 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       );
     });
     if (moves.length === 0) return;
+    moveCount++;
 
     // A group moved by the same number of days at both ends takes its tasks along. The server
     // does that, so the chart's separate entries for those tasks are dropped (applying both would
@@ -279,7 +331,14 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       }
       return false;
     };
-    const sent = moves.filter((move) => !shiftedAbove(move.id));
+    // A group the chart stretched or shrank only to fit a task it holds is the chart's own sum, and
+    // the server makes the same sum (a group is the days of its tasks). Sending it as well could be
+    // refused when the server's answer differs (a task it pushed along), and undo the drag. The
+    // store shows it at once, and the stored dates are loaded again when the saves are done.
+    const hasTaskEntry = moves.some((move) => byId.get(move.id)?.type !== 'group');
+    const isFit = (id: string) => byId.get(id)?.type === 'group' && !shifts.has(id) && hasTaskEntry;
+    const fitted = moves.filter((move) => isFit(move.id) && !shiftedAbove(move.id));
+    const sent = moves.filter((move) => !shiftedAbove(move.id) && !isFit(move.id));
     // Group id -> the tasks below it that move with it, with their new dates.
     const along = new Map<string, TaskDates[]>();
     const addDays = (date: string, days: number) =>
@@ -302,7 +361,7 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       along.set(groupId, below);
     }
 
-    const everything = [...sent, ...[...along.values()].flat()];
+    const everything = [...sent, ...fitted, ...[...along.values()].flat()];
     const before = new Map(everything.map((move) => [move.id, byId.get(move.id)!]));
     const ticket = new Map<string, number>();
     for (const move of sent) {
@@ -321,36 +380,92 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       }),
     }));
 
-    const saves = sent.map((move) =>
-      tasksApi
-        .updateTask(move.id, { startDate: move.startDate, endDate: move.endDate })
-        .then((saved) => {
-          if (!newest(move.id)) return;
-          set((state) => ({
-            tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)),
-          }));
-        })
-        .catch((error: unknown) => {
-          if (!newest(move.id)) return;
-          const back = new Map(
-            [move.id, ...(along.get(move.id) ?? []).map((task) => task.id)].map((id) => [
-              id,
-              before.get(id),
-            ]),
-          );
-          set((state) => ({
-            tasks: state.tasks.map((task) => back.get(task.id) ?? task),
-          }));
-          toast.error("Couldn't save the new dates", {
-            description: messageOf(error, 'The task went back to its old dates.'),
-          });
-        }),
-    );
+    // What the server has taken so far, in the order it took it.
+    const done: TaskDates[] = [];
+    const save = async (move: TaskDates) => {
+      const saved = await tasksApi.updateTask(move.id, {
+        startDate: move.startDate,
+        endDate: move.endDate,
+      });
+      done.push(move);
+      if (!newest(move.id)) return;
+      set((state) => {
+        const shown = state.tasks.find((task) => task.id === saved.id);
+        // Already shown as saved: nothing to change (see sameTask).
+        if (shown && sameTask(shown, saved)) return state;
+        return { tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) };
+      });
+    };
+    // A group's new range is only right if the task that caused it was saved: the server accepts
+    // a range that leaves a task out, and then nothing puts it right. So the tasks go first, the
+    // groups after them (the deepest first), and the first failure puts the whole drag back.
+    const isGroup = (id: string) => byId.get(id)?.type === 'group';
+    const depth = (id: string) => {
+      let levels = 0;
+      for (let up = byId.get(id)?.parentId; up; up = byId.get(up)?.parentId) levels++;
+      return levels;
+    };
+    const groups = sent
+      .filter((move) => isGroup(move.id))
+      .sort((a, b) => depth(b.id) - depth(a.id));
+    // After a failure, what the server already took is sent back to the old dates: the tasks first,
+    // then the groups (a group's old range covers its tasks' old dates, but not always their new
+    // ones). Every group of the drag is sent back, also one whose own save failed: the server
+    // stretched it when it saved the task inside. A task with a newer drag in flight is left to that
+    // drag. This can fail too, so the stored dates are loaded again afterwards either way.
+    const undoSaved = async () => {
+      const undo = [...done.filter((move) => !isGroup(move.id)), ...groups];
+      for (const move of undo) {
+        const old = before.get(move.id);
+        if (!old || !newest(move.id)) continue;
+        await tasksApi
+          .updateTask(move.id, {
+            startDate: old.startDate.slice(0, 10),
+            endDate: old.endDate.slice(0, 10),
+          })
+          .catch(() => undefined);
+      }
+    };
+    const saves = (async () => {
+      let failed = false;
+      let reason: unknown;
+      const first = await Promise.allSettled(sent.filter((move) => !isGroup(move.id)).map(save));
+      const rejected = first.find((result) => result.status === 'rejected');
+      if (rejected) {
+        failed = true;
+        reason = rejected.reason;
+      } else {
+        for (const move of groups) {
+          try {
+            await save(move);
+          } catch (error) {
+            failed = true;
+            reason = error;
+            break;
+          }
+        }
+      }
+      if (!failed) return true;
+      const back = new Map(
+        everything.filter((move) => newest(move.id)).map((move) => [move.id, before.get(move.id)]),
+      );
+      set((state) => ({
+        tasks: state.tasks.map((task) => back.get(task.id) ?? task),
+      }));
+      toast.error("Couldn't save the new dates", {
+        description: messageOf(reason, 'The task went back to its old dates.'),
+      });
+      await undoSaved();
+      return false;
+    })();
     // The server may have moved more than was sent: tasks that follow a moved one through a
-    // dependency, a move held back by a link, a group's tasks.
-    if (get().dependencies.length > 0 || shifts.size > 0) {
-      void Promise.allSettled(saves).then(() => get().refreshTasks());
-    }
+    // dependency, a move held back by a link, a group's tasks. After a failure, part of the drag
+    // may have been saved, so the stored dates are loaded again.
+    void saves.then((saved) => {
+      if (!saved || get().dependencies.length > 0 || shifts.size > 0 || fitted.length > 0) {
+        void get().refreshTasks();
+      }
+    });
   },
 
   duplicateTask: async (id) => {
@@ -412,6 +527,8 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       return true;
     } catch (error) {
       set({ tasksBusy: false });
+      // Some tasks may have been moved before it failed: show what the server has.
+      void get().refreshTasks();
       toast.error("Couldn't release the group", {
         description: messageOf(error, 'Something went wrong. Try again.'),
       });
@@ -422,7 +539,17 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
   deleteTasks: async (ids) => {
     if (get().tasksBusy || ids.length === 0) return false;
     set({ tasksBusy: true });
-    const results = await Promise.allSettled(ids.map((id) => tasksApi.deleteTask(id)));
+    const insideGroup = ids.some((id) => get().tasks.find((task) => task.id === id)?.parentId);
+    // One after the other: each delete fits the group the task was in to what is left, and two
+    // doing that at once could each leave out the other's change.
+    const results: PromiseSettledResult<unknown>[] = [];
+    for (const id of ids) {
+      try {
+        results.push({ status: 'fulfilled', value: await tasksApi.deleteTask(id) });
+      } catch (reason) {
+        results.push({ status: 'rejected', reason });
+      }
+    }
     // A task that is already gone (404) counts as deleted: the list should not show it anymore.
     const gone = new Set(
       ids.filter((_, i) => {
@@ -447,6 +574,8 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
         ),
       tasksBusy: false,
     }));
+    // The group a deleted task was in is smaller now: show the dates the server worked out.
+    if (insideGroup) void get().refreshTasks();
     const failed = results.find((result) => result.status === 'rejected');
     if (failed) {
       toast.error(`Couldn't delete ${ids.length - gone.size} of ${ids.length} tasks`, {
@@ -538,6 +667,9 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       return true;
     } catch (error) {
       set({ tasksBusy: false });
+      // The group may exist already (only the reload failed): show what the server has, so a retry
+      // does not make a second one.
+      void get().refreshTasks();
       toast.error("Couldn't create the group", {
         description: messageOf(error, 'Something went wrong. Try again.'),
       });

@@ -1,8 +1,9 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ProjectEvent } from '../../api/types';
 import Tooltip from '../../components/ui/Tooltip';
 import { PlusIcon } from '../TokenSample/icons';
 import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from './chart-axis';
+import { scrollLeftOf, scrollToPosition, scrollTopOf } from './chart-scroll';
 import type { EventLayout } from './event-layout';
 import { formatDay } from './task-format';
 
@@ -33,10 +34,14 @@ function textOn(color: string): string {
 function packLines(events: readonly ProjectEvent[]) {
   const ends: string[] = [];
   const line: Record<string, number> = {};
-  for (const event of [...events].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
-    const free = ends.findIndex((end) => end < event.startDate);
+  // The dates are compared as days: a saved event has a timestamp, one being dragged a plain day.
+  const dayOf = (date: string) => date.slice(0, 10);
+  for (const event of [...events].sort((a, b) =>
+    dayOf(a.startDate).localeCompare(dayOf(b.startDate)),
+  )) {
+    const free = ends.findIndex((end) => end < dayOf(event.startDate));
     const index = free < 0 ? ends.length : free;
-    ends[index] = event.endDate;
+    ends[index] = dayOf(event.endDate);
     line[event.id] = index;
   }
   return { line, count: Math.max(1, ends.length) };
@@ -126,6 +131,26 @@ export function EventStrip({
 }: StripProps) {
   // The event's own dates when its drag began, to tell a real change from a click on the grip.
   const dragFrom = useRef<{ startDate: string; endDate: string } | null>(null);
+  // The lane sits over the chart, so the chart never sees the wheel there: pass it on (Shift turns
+  // the wheel sideways, as it does in the chart itself).
+  const passWheelOn = useCallback(
+    (strip: HTMLElement | null) => {
+      if (!strip) return;
+      const onWheel = (wheel: WheelEvent) => {
+        const instance = instanceOf();
+        if (!instance) return;
+        wheel.preventDefault();
+        const sideways = wheel.shiftKey && wheel.deltaX === 0;
+        scrollToPosition(instance, {
+          x: scrollLeftOf(instance) + (sideways ? wheel.deltaY : wheel.deltaX),
+          y: scrollTopOf(instance) + (sideways ? 0 : wheel.deltaY),
+        });
+      };
+      strip.addEventListener('wheel', onWheel, { passive: false });
+      return () => strip.removeEventListener('wheel', onWheel);
+    },
+    [instanceOf],
+  );
   if (!layout) return null;
   const { chart } = layout;
   const { line, count } = packLines(events);
@@ -194,6 +219,7 @@ export function EventStrip({
 
   return (
     <div
+      ref={passWheelOn}
       data-event-strip
       className="pointer-events-none absolute z-10 overflow-hidden"
       style={{

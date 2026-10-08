@@ -1,6 +1,6 @@
 import { XGanttReact, type ILink, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
 import '@xpyjs/gantt-react/style.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dependency, DependencyType, ProjectEvent, Task } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
 import { useAppStore } from '../../store/app-store';
@@ -19,6 +19,7 @@ import {
   type ChartItem,
 } from './chart-data';
 import { createCellHost } from './chart-cell-host';
+import { stopDragEndAxisWidening } from './chart-dragend';
 import {
   axisDateOf,
   dateInCenter,
@@ -42,6 +43,7 @@ import {
   isOverBadge,
   LINK_WIDTH,
   linkLags,
+  onChartDraw,
   updateBadgeHover,
 } from './chart-konva';
 import { useChartColors, withAlpha } from './chart-colors';
@@ -49,7 +51,8 @@ import ChartControlBar from './ChartControlBar';
 import { EventBands, EventsLaneLabel, EventStrip, type EventDraft } from './EventLayer';
 import { useEventLayout } from './event-layout';
 import EventModal from './EventModal';
-import ChartTooltip, { type ChartHover } from './ChartTooltip';
+import { chartHover } from './chart-hover';
+import ChartTooltip from './ChartTooltip';
 import { isLinkBroken } from './dependency-format';
 import EditTaskModal from './EditTaskModal';
 import LinkControl from './LinkControl';
@@ -99,6 +102,7 @@ export default function ChartBoard({
   const storeTasks = useAppStore((state) => state.tasks);
   const storeDependencies = useAppStore((state) => state.dependencies);
   const status = useAppStore((state) => state.tasksStatus);
+  const tasksProjectId = useAppStore((state) => state.tasksProjectId);
   const selectedProjectId = useAppStore((state) => state.selectedProjectId);
   const tasks = tasksProp ?? storeTasks;
   const dependencies = useMemo(
@@ -113,9 +117,15 @@ export default function ChartBoard({
   const taskRows = useMemo(() => buildChartData(tasks), [tasks, syncKey]);
   // Which task is under which group. The chart updates its data in place, but its index of tasks
   // goes stale when a task changes parent (grouping, ungrouping): a bar dragged afterwards is no
-  // longer found, so its move can't be read. A new tree shape builds a fresh chart instead.
+  // longer found, so its move can't be read. A new tree shape builds a fresh chart instead. Only
+  // the groups and the tasks inside them are in the key: adding, deleting or duplicating a plain
+  // task changes no parent, so it updates in place and the view stays where it is.
   const treeKey = useMemo(
-    () => tasks.map((task) => `${task.id}:${task.parentId ?? ''}:${task.type}`).join('|'),
+    () =>
+      tasks
+        .filter((task) => task.parentId || task.type === 'group')
+        .map((task) => `${task.id}:${task.parentId ?? ''}:${task.type}`)
+        .join('|'),
     [tasks],
   );
   // The view comes from the store (the toolbar changes it): how far the timeline is zoomed, and
@@ -202,12 +212,19 @@ export default function ChartBoard({
   }, [cells, taskRows]);
   useEffect(() => () => cells.destroy(), [cells]);
 
-  // Bring today into view when the chart opens and when another project is picked.
+  // Bring today into view when a project's tasks have arrived (not before: the chart is still the
+  // empty one, and it is rebuilt when they come). Once per project.
   const ganttRef = useRef<XGanttReactRef>(null);
+  const jumpedFor = useRef<string | null>(null);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const ready = tasksProp ? true : status === 'ready' && tasksProjectId === selectedProjectId;
   useEffect(() => {
-    const timer = setTimeout(() => ganttRef.current?.jumpTo(), 100);
-    return () => clearTimeout(timer);
-  }, [selectedProjectId]);
+    const project = selectedProjectId ?? '';
+    if (!ready || jumpedFor.current === project) return;
+    jumpedFor.current = project;
+    jumpTimer.current = setTimeout(() => ganttRef.current?.jumpTo(), 100);
+  }, [ready, selectedProjectId]);
+  useEffect(() => () => clearTimeout(jumpTimer.current), []);
 
   // --- Full screen -------------------------------------------------------------------------------
   // The chart panel covers the whole window, and the browser goes full screen with it (Esc leaves
@@ -334,11 +351,25 @@ export default function ChartBoard({
       panFrom.current = null;
       document.body.style.cursor = '';
     };
+    // A finger does the same. The library has no touch handling, and a touch drag sends no mouse
+    // events, so without this a phone could not move the timeline (the scrollbars are hidden).
+    const touchMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!panFrom.current || !touch) return;
+      event.preventDefault();
+      move(touch as unknown as MouseEvent);
+    };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', stop);
+    window.addEventListener('touchmove', touchMove, { passive: false });
+    window.addEventListener('touchend', stop);
+    window.addEventListener('touchcancel', stop);
     return () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', stop);
+      window.removeEventListener('touchmove', touchMove);
+      window.removeEventListener('touchend', stop);
+      window.removeEventListener('touchcancel', stop);
       stop();
     };
   }, [instanceOf]);
@@ -354,6 +385,29 @@ export default function ChartBoard({
         scrollY: scrollTopOf(instance),
       };
       document.body.style.cursor = 'grabbing';
+    },
+    [instanceOf],
+  );
+  // One finger on the empty grid pans, as a press with the mouse does. A second finger cancels it.
+  const startTouchPan = useCallback(
+    (event: React.TouchEvent) => {
+      const touch = event.touches[0];
+      if (
+        event.touches.length !== 1 ||
+        !touch ||
+        (event.target as HTMLElement).tagName !== 'CANVAS'
+      ) {
+        panFrom.current = null;
+        return;
+      }
+      const instance = instanceOf();
+      if (!instance || !isEmptyGrid(instance, touch)) return;
+      panFrom.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        scrollX: scrollLeftOf(instance),
+        scrollY: scrollTopOf(instance),
+      };
     },
     [instanceOf],
   );
@@ -377,13 +431,22 @@ export default function ChartBoard({
     await useAppStore
       .getState()
       .updateEvent(draft.id, { startDate: draft.startDate, endDate: draft.endDate });
-    setEventDraft(null);
+    // Not another drag that began while this one was being saved.
+    setEventDraft((current) =>
+      current &&
+      current.id === draft.id &&
+      current.startDate === draft.startDate &&
+      current.endDate === draft.endDate
+        ? null
+        : current,
+    );
   }, []);
 
   // --- Bar interactions -----------------------------------------------------------------------
   // The chart moves and resizes bars itself (snapping to whole days, never past the other end,
   // at least one day long) and reports the result when the pointer is released.
-  const [hover, setHover] = useState<ChartHover | null>(null);
+  // The hovered bar lives in chart-hover.ts, not here: see there.
+  useEffect(() => () => chartHover.set(null), []);
   // The selected bars are the checked tasks of the store, the same ones the task board shows
   // checked. They are kept in a ref and the chart is repainted when they change: changing the
   // options instead would rebuild the whole chart between the two clicks of a double-click.
@@ -473,24 +536,26 @@ export default function ChartBoard({
   const openEditor = useCallback((event: MouseEvent, item: ChartItem) => {
     if (isFiller(item)) return;
     event.preventDefault();
-    setHover(null);
+    chartHover.set(null);
     setEditingId(item.id);
   }, []);
   const onEnterSlider = useCallback((event: MouseEvent, item: ChartItem) => {
     if (isFiller(item)) return;
-    setHover({ task: item.task, x: event.clientX, y: event.clientY });
+    chartHover.set({ task: item.task, x: event.clientX, y: event.clientY });
   }, []);
   const onHoverSlider = useCallback((event: MouseEvent) => {
-    setHover((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current));
+    chartHover.set((current) =>
+      current ? { ...current, x: event.clientX, y: event.clientY } : current,
+    );
   }, []);
-  const onLeaveSlider = useCallback(() => setHover(null), []);
+  const onLeaveSlider = useCallback(() => chartHover.set(null), []);
   // Drag ended: the store takes the new dates now and the API is called behind the scenes. The
   // chart reports every task the drag touched (the bar, and its groups when they stretched), each
   // with its new dates in "row". If any of them can't be read the whole drag is dropped and the
   // chart goes back to the saved dates: saving the rest would store a group's new range while the
   // task that caused it keeps its old dates.
   const onMove = useCallback((changes: { row?: ChartItem; old?: { id?: string } }[]) => {
-    setHover(null);
+    chartHover.set(null);
     const instance = ganttRef.current?.getInstance();
     const moves = changes.map(({ row, old }) => {
       const source = (row ?? (old?.id ? instance?.getDataById(old.id) : undefined)) as
@@ -503,8 +568,6 @@ export default function ChartBoard({
       };
     });
     if (moves.some((move) => !move || !move.startDate || !move.endDate)) {
-      // Temporary, to find why a drag can't be read: what the chart reported, and what was made of it.
-      console.warn('[onMove] unreadable drag', { changes, moves });
       toast.error("Couldn't read the new dates", {
         description: 'The task stays where it was. Try the move again.',
       });
@@ -555,6 +618,8 @@ export default function ChartBoard({
       window.removeEventListener('mousedown', track, true);
     };
   }, []);
+  // Stable, or the notice's timer would start over on every render (each mouse move redraws).
+  const closeLinkNotice = useCallback(() => setLinkNotice(null), []);
   const refuse = useCallback((title: string, message: string, at: { x: number; y: number }) => {
     setLinkNotice({ title, message, ...at });
   }, []);
@@ -580,7 +645,7 @@ export default function ChartBoard({
   const onContextMenuLink = useCallback((event: MouseEvent, link: ILink) => {
     if (!link.id) return;
     event.preventDefault();
-    setHover(null);
+    chartHover.set(null);
     setLinkControl({ id: link.id, x: event.clientX, y: event.clientY });
   }, []);
   // The chart refuses some links itself (a loop, a duplicate, a link to the same task) before the
@@ -602,6 +667,28 @@ export default function ChartBoard({
     },
     [refuse],
   );
+  // The chart is rebuilt when the tree changes (see treeKey) and the new one starts at the top left
+  // with nothing selected. Where the old one was scrolled is noted after every draw; the first draw
+  // of a new chart puts the view back and forgets the selected link. (On another project the jump
+  // to today follows, once its tasks have arrived, so the old view does not stay.)
+  useEffect(() => {
+    const seen: { instance: unknown; x: number; y: number } = { instance: null, x: 0, y: 0 };
+    return onChartDraw(() => {
+      const instance = instanceOf();
+      if (!instance) return;
+      if (instance === seen.instance) {
+        seen.x = scrollLeftOf(instance);
+        seen.y = scrollTopOf(instance);
+        return;
+      }
+      const rebuilt = seen.instance !== null;
+      seen.instance = instance;
+      if (!rebuilt) return;
+      selectedLinks.current = [];
+      setLinkControl(null);
+      if (seen.x > 0 || seen.y > 0) scrollToPosition(instance, { x: seen.x, y: seen.y });
+    });
+  }, [instanceOf]);
   // Delete or Backspace removes the line that is selected.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -630,8 +717,11 @@ export default function ChartBoard({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [refuse, clearLinks]);
-  // What the canvas hooks draw: the lag badges and the names on the bars.
-  useEffect(() => {
+  // What the canvas hooks draw: the lag badges and the names on the bars. Set before the chart is
+  // given the same change (a layout effect runs before the chart's own update), so what it draws
+  // is right the first time and no extra redraw is needed: every change here is also a change of
+  // the chart's options, which makes it draw.
+  useLayoutEffect(() => {
     linkLags.clear();
     for (const link of dependencies) if (link.lagDays) linkLags.set(link.id, link.lagDays);
     barLabels.names.clear();
@@ -642,8 +732,7 @@ export default function ChartBoard({
     }
     barLabels.ink = colors.ink;
     barLabels.halo = colors.card;
-    repaint();
-  }, [dependencies, tasks, colors, repaint]);
+  }, [dependencies, tasks, colors]);
 
   const controlLink = linkControl ? dependencies.find((link) => link.id === linkControl.id) : null;
 
@@ -804,6 +893,13 @@ export default function ChartBoard({
     [data, scale, colors, cells, range, links, eventsCount, addEvent],
   );
 
+  // The chart's drag-end handler widens its time axis for no reason, and a dropped bar jumps for a
+  // moment (see chart-dragend). Wrap it once the chart has its rows; again after each new set of
+  // options, in case the chart was rebuilt.
+  useEffect(() => {
+    stopDragEndAxisWidening(instanceOf());
+  }, [options, instanceOf]);
+
   // The chart creates the "today" marker (and its endless bobbing) when it first draws, and again
   // if it is rebuilt: look for it for a moment after every change of options and stop it.
   useEffect(() => {
@@ -845,7 +941,8 @@ export default function ChartBoard({
         ref={frameRef}
         aria-label="Timeline"
         // The divider with the list's collapse arrow has nothing to divide on a phone.
-        className="relative min-h-72 flex-1 max-md:[&_.x-gantt-middle-resize-line]:hidden"
+        className="relative min-h-72 flex-1 touch-none max-md:[&_.x-gantt-middle-resize-line]:hidden"
+        onTouchStartCapture={startTouchPan}
         onMouseDownCapture={rememberPress}
         onMouseMoveCapture={holdBadgePriority}
         onClickCapture={(event) => clickBadge(event, 'click')}
@@ -904,7 +1001,7 @@ export default function ChartBoard({
         </Tooltip>
       </div>
 
-      <ChartTooltip hover={hover} />
+      <ChartTooltip />
       {linkControl && controlLink && (
         <LinkControl
           key={controlLink.id}
@@ -930,7 +1027,7 @@ export default function ChartBoard({
           }
         />
       )}
-      {linkNotice && <LinkNotice notice={linkNotice} onClose={() => setLinkNotice(null)} />}
+      {linkNotice && <LinkNotice notice={linkNotice} onClose={closeLinkNotice} />}
 
       {eventDialog && (
         <EventModal

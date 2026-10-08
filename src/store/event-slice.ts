@@ -47,7 +47,13 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
       if (get().eventsProjectId !== projectId) return;
       toast.error("Couldn't load the events", {
         description: messageOf(error, 'Something went wrong. Try again.'),
-        action: { label: 'Retry', onClick: () => void get().fetchEvents(projectId) },
+        // Only while that project is still the one on screen: the toast outlives a project switch.
+        action: {
+          label: 'Retry',
+          onClick: () => {
+            if (get().eventsProjectId === projectId) void get().fetchEvents(projectId);
+          },
+        },
       });
     }
   },

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePicker';
 import { toIsoDate } from '../../components/ui/calendar';
 import Tooltip from '../../components/ui/Tooltip';
@@ -122,7 +122,7 @@ interface ChartControlBarProps {
   granularity: Granularity;
 }
 
-export default function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
+function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const tasks = useAppStore((state) => state.tasks);
   const zoom = useAppStore((state) => state.zoom);
   const setZoom = useAppStore((state) => state.setZoom);
@@ -222,3 +222,5 @@ export default function ChartControlBar({ onJumpToToday, granularity }: ChartCon
     </div>
   );
 }
+
+export default memo(ChartControlBar);
