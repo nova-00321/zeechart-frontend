@@ -1,7 +1,7 @@
-import { XGanttReact, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
+import { XGanttReact, type ILink, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
 import '@xpyjs/gantt-react/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Task } from '../../api/types';
+import type { Dependency, DependencyType, Task } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 import {
@@ -13,10 +13,20 @@ import {
   type ChartItem,
 } from './chart-data';
 import { createCellHost } from './chart-cell-host';
+import {
+  barLabels,
+  clearLinkSelection,
+  installChartPatches,
+  LINK_WIDTH,
+  linkLags,
+} from './chart-konva';
 import { useChartColors, withAlpha } from './chart-colors';
 import ChartControlBar from './ChartControlBar';
 import ChartTooltip, { type ChartHover } from './ChartTooltip';
+import { isLinkBroken } from './dependency-format';
 import EditTaskModal from './EditTaskModal';
+import LinkControl from './LinkControl';
+import LinkNotice, { type LinkNoticeState } from './LinkNotice';
 import TaskRow from './TaskRow';
 
 // Row height of the chart. A row of the left table and its bar share it, so they always line up.
@@ -25,6 +35,9 @@ const HEADER_HEIGHT = 48;
 const TABLE_WIDTH = 380;
 
 const noop = () => undefined;
+
+// Rounded links, the lag badge and the names on the bars (see chart-konva.ts).
+installChartPatches();
 
 /** "YYYY-MM-DD" from a date the chart hands back (a string, or a dayjs object). */
 const toDay = (value: unknown): string =>
@@ -39,6 +52,8 @@ const itemColor = (data: unknown) =>
 interface ChartBoardProps {
   /** Tasks to draw instead of the selected project's (for the showcase and for tests). */
   tasks?: readonly Task[];
+  /** Links to draw instead of the selected project's. */
+  dependencies?: readonly Dependency[];
   /** Width of a gridline step: one day or one week. */
   unit?: 'day' | 'week';
 }
@@ -48,11 +63,20 @@ interface ChartBoardProps {
 // or week, a horizontal divider per row, weekend shading, a red line for today, and each task's
 // bar. The grid and the today line are drawn whether or not there are tasks. The chart itself is
 // @xpyjs/gantt-react; this component feeds it the store's tasks and the app's colors.
-export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoardProps) {
+export default function ChartBoard({
+  tasks: tasksProp,
+  dependencies: dependenciesProp,
+  unit = 'day',
+}: ChartBoardProps) {
   const storeTasks = useAppStore((state) => state.tasks);
+  const storeDependencies = useAppStore((state) => state.dependencies);
   const status = useAppStore((state) => state.tasksStatus);
   const selectedProjectId = useAppStore((state) => state.selectedProjectId);
   const tasks = tasksProp ?? storeTasks;
+  const dependencies = useMemo(
+    () => dependenciesProp ?? (tasksProp ? [] : storeDependencies),
+    [dependenciesProp, tasksProp, storeDependencies],
+  );
 
   const colors = useChartColors();
   // `syncKey` forces new rows (and so a repaint from the stored dates) after a drag was dropped.
@@ -122,34 +146,52 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
 
   // Click selects the task (and checks it in the task board). With Ctrl, Cmd or Shift it adds
   // to the selection, or takes the task out of it when it is already in.
-  const onClickSlider = useCallback((event: MouseEvent, item: ChartItem) => {
-    if (isFiller(item)) return;
-    lastBarClick.current = event.timeStamp;
-    const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
-    if (event.ctrlKey || event.metaKey || event.shiftKey) {
-      setCheckedTaskIds(
-        checkedTaskIds.includes(item.id)
-          ? checkedTaskIds.filter((id) => id !== item.id)
-          : [...checkedTaskIds, item.id],
-      );
-    } else {
-      setCheckedTaskIds([item.id]);
-    }
+  // The selected links (a click on a line selects it) and when that last happened. A selected
+  // line is drawn thicker by the chart; this puts it back to normal.
+  const selectedLinks = useRef<string[]>([]);
+  const lastLinkSelect = useRef(0);
+  const clearLinks = useCallback(() => {
+    selectedLinks.current = [];
+    clearLinkSelection(ganttRef.current?.getInstance());
   }, []);
+
+  const onClickSlider = useCallback(
+    (event: MouseEvent, item: ChartItem) => {
+      if (isFiller(item)) return;
+      lastBarClick.current = event.timeStamp;
+      clearLinks();
+      const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        setCheckedTaskIds(
+          checkedTaskIds.includes(item.id)
+            ? checkedTaskIds.filter((id) => id !== item.id)
+            : [...checkedTaskIds, item.id],
+        );
+      } else {
+        setCheckedTaskIds([item.id]);
+      }
+    },
+    [clearLinks],
+  );
   // A click on empty chart (the canvas, not the task list) clears the selection. Not a click on a
   // bar (told apart by its timestamp), and not the click that ends a drag (the pointer moved).
   const pressedAt = useRef({ x: 0, y: 0 });
   const rememberPress = useCallback((event: React.MouseEvent) => {
     pressedAt.current = { x: event.clientX, y: event.clientY };
   }, []);
-  const clearOnEmptyClick = useCallback((event: React.MouseEvent) => {
-    if ((event.target as HTMLElement).tagName !== 'CANVAS') return;
-    if (event.nativeEvent.timeStamp === lastBarClick.current) return;
-    if (Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) > 4)
-      return;
-    const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
-    if (checkedTaskIds.length > 0) setCheckedTaskIds([]);
-  }, []);
+  const clearOnEmptyClick = useCallback(
+    (event: React.MouseEvent) => {
+      if ((event.target as HTMLElement).tagName !== 'CANVAS') return;
+      if (event.nativeEvent.timeStamp === lastBarClick.current) return;
+      if (Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) > 4)
+        return;
+      // The click that selected a line reaches here too; a click anywhere else lets go of the line.
+      if (performance.now() - lastLinkSelect.current > 400) clearLinks();
+      const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
+      if (checkedTaskIds.length > 0) setCheckedTaskIds([]);
+    },
+    [clearLinks],
+  );
   // Double-click or right-click opens the editor.
   const openEditor = useCallback((event: MouseEvent, item: ChartItem) => {
     if (isFiller(item)) return;
@@ -192,6 +234,135 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
     }
     useAppStore.getState().moveTasks(moves.filter((move) => move !== null));
   }, []);
+
+  // --- Links (arrows between bars) -------------------------------------------------------------
+  // Hovering a bar shows a dot at each end; dragging from one dot to another bar links the two
+  // tasks. The chart only reports the gesture: the link is saved through the store and drawn from
+  // the store's list, so the arrow appears when the API has accepted it.
+  const links = useMemo(() => {
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    return dependencies.flatMap((link) => {
+      const from = byId.get(link.fromTaskId);
+      const to = byId.get(link.toTaskId);
+      if (!from || !to) return [];
+      return [
+        {
+          id: link.id,
+          from: link.fromTaskId,
+          to: link.toTaskId,
+          type: link.type,
+          // An arrow turns red when the dates no longer respect it.
+          color: isLinkBroken(link, from, to) ? colors.danger : colors.muted,
+        },
+      ];
+    });
+  }, [dependencies, tasks, colors]);
+
+  // The link being edited (opened by clicking its line, or right-clicking it) and the message
+  // about a link that was refused. Both sit where the pointer was, near the line in question.
+  const [linkControl, setLinkControl] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [linkNotice, setLinkNotice] = useState<LinkNoticeState | null>(null);
+  // Where the pointer is. The chart reports a link gesture without coordinates, so the place of the
+  // drop (or of the click on a line) is the last position seen.
+  const pointer = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    const track = (event: MouseEvent) => {
+      pointer.current = { x: event.clientX, y: event.clientY };
+    };
+    window.addEventListener('mousemove', track, true);
+    window.addEventListener('mousedown', track, true);
+    return () => {
+      window.removeEventListener('mousemove', track, true);
+      window.removeEventListener('mousedown', track, true);
+    };
+  }, []);
+  const refuse = useCallback((title: string, message: string, at: { x: number; y: number }) => {
+    setLinkNotice({ title, message, ...at });
+  }, []);
+
+  const onCreateLink = useCallback(
+    (link: { from: string; to: string; type?: string }) => {
+      const at = { ...pointer.current };
+      setLinkNotice(null);
+      void useAppStore
+        .getState()
+        .createDependency(link.from, link.to, link.type as DependencyType)
+        .then((message) => message && refuse('Link not created.', message, at));
+    },
+    [refuse],
+  );
+  // Clicking a line selects it and opens its control; selecting nothing closes it again.
+  const onSelectLink = useCallback((add: ILink | null, _cancel: unknown, all: ILink[]) => {
+    lastLinkSelect.current = performance.now();
+    selectedLinks.current = all.flatMap((link) => (link.id ? [link.id] : []));
+    if (add?.id) setLinkControl({ id: add.id, ...pointer.current });
+    else if (all.length === 0) setLinkControl(null);
+  }, []);
+  const onContextMenuLink = useCallback((event: MouseEvent, link: ILink) => {
+    if (!link.id) return;
+    event.preventDefault();
+    setHover(null);
+    setLinkControl({ id: link.id, x: event.clientX, y: event.clientY });
+  }, []);
+  // The chart refuses some links itself (a loop, a duplicate, a link to the same task) before the
+  // server is asked; say so in the same place as a server refusal.
+  const onChartError = useCallback(
+    (type: string) => {
+      const reasons: Record<string, string> = {
+        LINK_CYCLE: 'That link would make the tasks wait for each other.',
+        LINK_EXIST: 'These two tasks are already linked.',
+        LINK_SAME: 'A task cannot be linked to itself.',
+        LINK_NOT_ALLOWED: 'These tasks cannot be linked this way.',
+        TASK_NOT_FOUND: 'Drop the link on the edge of another task.',
+        LINK_INVALID_ARG: 'The link needs two tasks.',
+      };
+      if (!type.startsWith('LINK_') && type !== 'TASK_NOT_FOUND') return;
+      refuse('Link not created.', reasons[type] ?? 'The link is not allowed.', {
+        ...pointer.current,
+      });
+    },
+    [refuse],
+  );
+  // Delete or Backspace removes the line that is selected.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && selectedLinks.current.length > 0) {
+        clearLinks();
+        setLinkControl(null);
+        return;
+      }
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'))
+        return;
+      const ids = [...selectedLinks.current];
+      if (ids.length === 0) return;
+      clearLinks();
+      setLinkControl(null);
+      const at = { ...pointer.current };
+      ids.forEach(
+        (id) =>
+          void useAppStore
+            .getState()
+            .removeDependency(id)
+            .then((message) => message && refuse('Link not removed.', message, at)),
+      );
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [refuse, clearLinks]);
+  // What the canvas hooks draw: the lag badges and the names on the bars.
+  useEffect(() => {
+    linkLags.clear();
+    for (const link of dependencies) if (link.lagDays) linkLags.set(link.id, link.lagDays);
+    barLabels.names.clear();
+    for (const task of tasks) barLabels.names.set(task.id, task.name);
+    barLabels.ink = colors.ink;
+    barLabels.halo = colors.card;
+    repaint();
+  }, [dependencies, tasks, colors, repaint]);
+
+  const controlLink = linkControl ? dependencies.find((link) => link.id === linkControl.id) : null;
 
   const options = useMemo<IOptions>(
     () => ({
@@ -281,7 +452,7 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
           // The grips at the two ends are shown faintly while the pointer is over the bar.
           single: { left: true, right: true, opacity: 0.4 },
           // Moving a task inside a group stretches the group if it leaves the group's dates.
-          link: { child: 'none', parent: 'expand' },
+          link: { child: 'fixed', parent: 'expand' },
         },
       },
       // A milestone is a diamond and a group a summary bracket, both in the task's color.
@@ -290,13 +461,47 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
         shape: 'diamond',
         border: { width: 0 },
         color: (row) => itemColor(row.data),
+        // The name sits beside the diamond.
+        label: {
+          show: true,
+          text: (row) => (isFiller(row.data) ? '' : (row.data as ChartItem).task.name),
+          position: 'top-right',
+          fontSize: 12,
+          fontFamily: 'system-ui, sans-serif',
+          color: colors.ink,
+        },
       },
-      summary: { show: true, mode: 'always', color: (row) => itemColor(row.data) },
+      // A group's bracket can be dragged: its tasks move with it.
+      summary: {
+        show: true,
+        mode: 'always',
+        color: (row) => itemColor(row.data),
+        move: { enabled: true },
+      },
+      links: {
+        data: links,
+        key: 'id',
+        show: true,
+        color: colors.muted,
+        width: LINK_WIDTH,
+        // Room before the head for the last bend to curve.
+        distance: 28,
+        create: {
+          enabled: true,
+          mode: 'hover',
+          color: colors.accent,
+          // Any task or group can be linked, but not the empty rows.
+          from: (row) => !isFiller(row.data),
+          to: (row) => !isFiller(row.data),
+        },
+        move: { enabled: false },
+        enableCycleDetection: true,
+      },
       selection: { enabled: false },
       drag: { enabled: false },
       expand: { show: true, enabled: true },
     }),
-    [data, unit, colors, cells, range],
+    [data, unit, colors, cells, range, links],
   );
 
   const empty = taskRows.length === 0;
@@ -333,6 +538,10 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
           onHoverSlider={onHoverSlider}
           onLeaveSlider={onLeaveSlider}
           onMove={onMove}
+          onCreateLink={onCreateLink}
+          onSelectLink={onSelectLink}
+          onContextMenuLink={onContextMenuLink}
+          onError={onChartError}
         />
         {empty && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 px-4 text-center">
@@ -343,6 +552,32 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
       </div>
 
       <ChartTooltip hover={hover} />
+      {linkControl && controlLink && (
+        <LinkControl
+          key={controlLink.id}
+          control={{
+            link: controlLink,
+            fromName: tasks.find((task) => task.id === controlLink.fromTaskId)?.name ?? '',
+            toName: tasks.find((task) => task.id === controlLink.toTaskId)?.name ?? '',
+            x: linkControl.x,
+            y: linkControl.y,
+          }}
+          onClose={() => setLinkControl(null)}
+          onUpdate={(patch) =>
+            void useAppStore
+              .getState()
+              .updateDependency(controlLink.id, patch)
+              .then((message) => message && refuse('Link not changed.', message, linkControl))
+          }
+          onRemove={() =>
+            void useAppStore
+              .getState()
+              .removeDependency(controlLink.id)
+              .then((message) => message && refuse('Link not removed.', message, linkControl))
+          }
+        />
+      )}
+      {linkNotice && <LinkNotice notice={linkNotice} onClose={() => setLinkNotice(null)} />}
 
       {editing && (
         <EditTaskModal key={editing.id} task={editing} onClose={() => setEditingId(null)} />

@@ -1,8 +1,16 @@
 import type { StateCreator } from 'zustand';
 import { ApiError } from '../api/errors';
+import * as dependenciesApi from '../api/dependencies';
 import * as tasksApi from '../api/tasks';
 import type { TaskPriority, TaskType } from '../api/task-options';
-import type { CreateTaskDto, Task, UpdateTaskDto } from '../api/types';
+import type {
+  CreateTaskDto,
+  Dependency,
+  DependencyType,
+  Task,
+  UpdateDependencyDto,
+  UpdateTaskDto,
+} from '../api/types';
 import type { LoadStatus } from './project-slice';
 import { toast } from './toast-store';
 
@@ -16,6 +24,8 @@ export interface TaskDates {
 export interface TaskSlice {
   /** The tasks of `tasksProjectId`, in the order the API returns them. */
   tasks: Task[];
+  /** The links between the tasks of `tasksProjectId`: the arrows of the chart. */
+  dependencies: Dependency[];
   /** Which project `tasks` belongs to; null when no project is selected. */
   tasksProjectId: string | null;
   /**
@@ -37,11 +47,32 @@ export interface TaskSlice {
   /** Save changes to one task and put the saved task in the list. Resolves true when saved. */
   updateTask: (id: string, patch: UpdateTaskDto) => Promise<boolean>;
   /**
+   * Reload the tasks and links without the loading state. The server moves tasks by itself when a
+   * dependency needs it (a successor pushed later, a group's tasks moved with it), so the list is
+   * read again after those changes.
+   */
+  refreshTasks: () => Promise<void>;
+  /**
    * Move or resize tasks on the chart. The store changes at once (the bar is already where the
    * user dropped it) and the API is called in the background; if a save fails the task goes back
-   * to its old dates and a toast says so.
+   * to its old dates and a toast says so. A group moved as a whole takes its tasks with it: the
+   * server moves them, so only the group is sent, and the store moves them at once as well.
    */
   moveTasks: (changes: TaskDates[]) => void;
+  /**
+   * Make `toId` come after `fromId`. The link actions resolve null when it worked, or the
+   * reason it was refused (a cycle, a duplicate, an impossible schedule...) for the caller to show
+   * next to the link; they do not raise a toast themselves.
+   */
+  createDependency: (
+    fromId: string,
+    toId: string,
+    type?: DependencyType,
+    lagDays?: number,
+  ) => Promise<string | null>;
+  /** Change the type and/or the lag (negative: a lead); the server moves the successor if needed. */
+  updateDependency: (id: string, patch: UpdateDependencyDto) => Promise<string | null>;
+  removeDependency: (id: string) => Promise<string | null>;
   /** Copy a task (a group is copied with everything inside it); the copy goes last. */
   duplicateTask: (id: string) => Promise<boolean>;
   /** Move a group's tasks up to the group's own level and remove the empty group. */
@@ -66,6 +97,7 @@ const saveCounter = new Map<string, number>();
 
 export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
   tasks: [],
+  dependencies: [],
   tasksProjectId: null,
   tasksStatus: 'idle',
   taskCreating: false,
@@ -81,13 +113,21 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       tasksProjectId: projectId,
       tasksStatus: 'loading',
       tasks: state.tasksProjectId === projectId ? state.tasks : [],
+      dependencies: state.tasksProjectId === projectId ? state.dependencies : [],
       checkedTaskIds: state.tasksProjectId === projectId ? state.checkedTaskIds : [],
     }));
     try {
-      const tasks = await tasksApi.listTasks(projectId);
+      // The links are a bonus: if only they fail to load, the tasks still show.
+      const [tasks, dependencies] = await Promise.all([
+        tasksApi.listTasks(projectId),
+        dependenciesApi.listDependencies(projectId).catch((error: unknown) => {
+          console.error(error);
+          return [] as Dependency[];
+        }),
+      ]);
       // The user may have picked another project while this was loading: ignore the late answer.
       if (get().tasksProjectId !== projectId) return;
-      set({ tasks, tasksStatus: 'ready' });
+      set({ tasks, dependencies, tasksStatus: 'ready' });
     } catch (error) {
       if (get().tasksProjectId !== projectId) return;
       set({ tasksStatus: 'error' });
@@ -99,7 +139,13 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
   },
 
   clearTasks: () =>
-    set({ tasks: [], tasksProjectId: null, tasksStatus: 'idle', checkedTaskIds: [] }),
+    set({
+      tasks: [],
+      dependencies: [],
+      tasksProjectId: null,
+      tasksStatus: 'idle',
+      checkedTaskIds: [],
+    }),
 
   createTask: async (input) => {
     if (get().taskCreating) return false;
@@ -127,12 +173,78 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     try {
       const saved = await tasksApi.updateTask(id, patch);
       set((state) => ({ tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) }));
+      // New dates can move other tasks (a group's tasks, the successors of a linked task).
+      if (
+        (patch.startDate || patch.endDate) &&
+        (saved.type === 'group' || get().dependencies.length > 0)
+      ) {
+        void get().refreshTasks();
+      }
       return true;
     } catch (error) {
       toast.error("Couldn't save the task", {
         description: messageOf(error, 'Something went wrong. Try again.'),
       });
       return false;
+    }
+  },
+
+  refreshTasks: async () => {
+    const projectId = get().tasksProjectId;
+    if (!projectId) return;
+    try {
+      const [tasks, dependencies] = await Promise.all([
+        tasksApi.listTasks(projectId),
+        dependenciesApi.listDependencies(projectId),
+      ]);
+      if (get().tasksProjectId !== projectId) return;
+      set({ tasks, dependencies });
+    } catch (error) {
+      console.error(error);
+    }
+  },
+
+  createDependency: async (fromId, toId, type = 'FS', lagDays = 0) => {
+    try {
+      const link = await dependenciesApi.createDependency({
+        fromTaskId: fromId,
+        toTaskId: toId,
+        type,
+        lagDays,
+      });
+      set((state) =>
+        state.tasksProjectId === link.projectId
+          ? { dependencies: [...state.dependencies, link] }
+          : state,
+      );
+      // A successor that was too early has been moved by the server.
+      void get().refreshTasks();
+      return null;
+    } catch (error) {
+      return messageOf(error, "Couldn't link the tasks. Try again.");
+    }
+  },
+
+  updateDependency: async (id, patch) => {
+    try {
+      const saved = await dependenciesApi.updateDependency(id, patch);
+      set((state) => ({
+        dependencies: state.dependencies.map((link) => (link.id === saved.id ? saved : link)),
+      }));
+      void get().refreshTasks();
+      return null;
+    } catch (error) {
+      return messageOf(error, "Couldn't change the link. Try again.");
+    }
+  },
+
+  removeDependency: async (id) => {
+    try {
+      await dependenciesApi.deleteDependency(id);
+      set((state) => ({ dependencies: state.dependencies.filter((link) => link.id !== id) }));
+      return null;
+    } catch (error) {
+      return messageOf(error, "Couldn't remove the link. Try again.");
     }
   },
 
@@ -149,9 +261,51 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     });
     if (moves.length === 0) return;
 
-    const before = new Map(moves.map((move) => [move.id, byId.get(move.id)!]));
-    const ticket = new Map<string, number>();
+    // A group moved by the same number of days at both ends takes its tasks along. The server
+    // does that, so the chart's separate entries for those tasks are dropped (applying both would
+    // move them twice); the store moves them now so that nothing waits for the answer.
+    const dayOf = (date: string) => Date.parse(date.slice(0, 10)) / 86_400_000;
+    const shifts = new Map<string, number>();
     for (const move of moves) {
+      const task = byId.get(move.id)!;
+      const sameLength =
+        dayOf(move.endDate) - dayOf(move.startDate) === dayOf(task.endDate) - dayOf(task.startDate);
+      const days = dayOf(move.startDate) - dayOf(task.startDate);
+      if (task.type === 'group' && sameLength && days !== 0) shifts.set(task.id, days);
+    }
+    const shiftedAbove = (id: string) => {
+      for (let parent = byId.get(id)?.parentId; parent; parent = byId.get(parent)?.parentId) {
+        if (shifts.has(parent)) return true;
+      }
+      return false;
+    };
+    const sent = moves.filter((move) => !shiftedAbove(move.id));
+    // Group id -> the tasks below it that move with it, with their new dates.
+    const along = new Map<string, TaskDates[]>();
+    const addDays = (date: string, days: number) =>
+      new Date((dayOf(date) + days) * 86_400_000).toISOString().slice(0, 10);
+    for (const [groupId, days] of shifts) {
+      if (!sent.some((move) => move.id === groupId)) continue;
+      const below: TaskDates[] = [];
+      const queue = [groupId];
+      while (queue.length > 0) {
+        const parent = queue.pop()!;
+        for (const task of get().tasks.filter((candidate) => candidate.parentId === parent)) {
+          below.push({
+            id: task.id,
+            startDate: addDays(task.startDate, days),
+            endDate: addDays(task.endDate, days),
+          });
+          queue.push(task.id);
+        }
+      }
+      along.set(groupId, below);
+    }
+
+    const everything = [...sent, ...[...along.values()].flat()];
+    const before = new Map(everything.map((move) => [move.id, byId.get(move.id)!]));
+    const ticket = new Map<string, number>();
+    for (const move of sent) {
       const next = (saveCounter.get(move.id) ?? 0) + 1;
       saveCounter.set(move.id, next);
       ticket.set(move.id, next);
@@ -159,7 +313,7 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     const newest = (id: string) => saveCounter.get(id) === ticket.get(id);
 
     // Optimistic: the store has the new dates before any request leaves.
-    const moved = new Map(moves.map((move) => [move.id, move]));
+    const moved = new Map(everything.map((move) => [move.id, move]));
     set((state) => ({
       tasks: state.tasks.map((task) => {
         const move = moved.get(task.id);
@@ -167,8 +321,8 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       }),
     }));
 
-    for (const move of moves) {
-      void tasksApi
+    const saves = sent.map((move) =>
+      tasksApi
         .updateTask(move.id, { startDate: move.startDate, endDate: move.endDate })
         .then((saved) => {
           if (!newest(move.id)) return;
@@ -178,16 +332,24 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
         })
         .catch((error: unknown) => {
           if (!newest(move.id)) return;
-          const old = before.get(move.id);
-          if (old) {
-            set((state) => ({
-              tasks: state.tasks.map((task) => (task.id === old.id ? old : task)),
-            }));
-          }
+          const back = new Map(
+            [move.id, ...(along.get(move.id) ?? []).map((task) => task.id)].map((id) => [
+              id,
+              before.get(id),
+            ]),
+          );
+          set((state) => ({
+            tasks: state.tasks.map((task) => back.get(task.id) ?? task),
+          }));
           toast.error("Couldn't save the new dates", {
             description: messageOf(error, 'The task went back to its old dates.'),
           });
-        });
+        }),
+    );
+    // The server may have moved more than was sent: tasks that follow a moved one through a
+    // dependency, a move held back by a link, a group's tasks.
+    if (get().dependencies.length > 0 || shifts.size > 0) {
+      void Promise.allSettled(saves).then(() => get().refreshTasks());
     }
   },
 
@@ -274,6 +436,9 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       }),
     );
     set((state) => ({
+      dependencies: state.dependencies.filter(
+        (link) => !gone.has(link.fromTaskId) && !gone.has(link.toTaskId),
+      ),
       tasks: state.tasks
         .filter((task) => !gone.has(task.id))
         // The backend keeps a deleted group's sub-tasks and makes them top-level.
