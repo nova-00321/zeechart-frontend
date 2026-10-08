@@ -1,0 +1,74 @@
+import { api } from './client';
+import { ApiError, failureMessage, request } from './errors';
+import type { CreateTaskDto, Task, UpdateTaskDto } from './types';
+
+/** GET /tasks?projectId=: the project's tasks as a flat list, ordered by `order`. */
+export async function listTasks(projectId: string): Promise<Task[]> {
+  const { data, error, response } = await request(() =>
+    api.GET('/tasks', { params: { query: { projectId } } }),
+  );
+  if (data === undefined) {
+    throw new ApiError(
+      failureMessage(response.status, error, "Couldn't load the tasks."),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** POST /tasks. A 400 carries the reason (for example an end date before the start date). */
+export async function createTask(body: CreateTaskDto): Promise<Task> {
+  const { data, error, response } = await request(() => api.POST('/tasks', { body }));
+  if (data === undefined) {
+    throw new ApiError(
+      failureMessage(response.status, error, "Couldn't add the task."),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** DELETE /tasks/:id. Sub-tasks of a deleted group are kept and become top-level. */
+export async function deleteTask(id: string): Promise<void> {
+  const { error, response } = await request(() =>
+    api.DELETE('/tasks/{id}', { params: { path: { id } } }),
+  );
+  if (!response.ok) {
+    throw new ApiError(
+      response.status === 404
+        ? 'That task no longer exists.'
+        : failureMessage(response.status, error, "Couldn't delete the task."),
+      response.status,
+    );
+  }
+}
+
+/** PATCH /tasks/:id: change any of name, description, dates, progress, priority and color. */
+export async function updateTask(id: string, body: UpdateTaskDto): Promise<Task> {
+  const { data, error, response } = await request(() =>
+    api.PATCH('/tasks/{id}', { params: { path: { id } }, body }),
+  );
+  if (data === undefined) {
+    throw new ApiError(
+      response.status === 404
+        ? 'That task no longer exists.'
+        : failureMessage(response.status, error, "Couldn't save the task."),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** PATCH /tasks/:id/parent: move a task under a group, or pass null to make it top-level. */
+export async function setTaskParent(id: string, parentId: string | null): Promise<Task> {
+  const { data, error, response } = await request(() =>
+    api.PATCH('/tasks/{id}/parent', { params: { path: { id } }, body: { parentId } }),
+  );
+  if (data === undefined) {
+    throw new ApiError(
+      failureMessage(response.status, error, "Couldn't move the task."),
+      response.status,
+    );
+  }
+  return data;
+}

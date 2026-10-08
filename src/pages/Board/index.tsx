@@ -1,7 +1,7 @@
-import AddTaskPlaceholder from './AddTaskPlaceholder';
+import AddTaskBoard from './AddTaskBoard';
 import ChartBoardPlaceholder from './ChartBoardPlaceholder';
 import ProjectBoardSection from './ProjectBoardSection';
-import TaskBoardPlaceholder from './TaskBoardPlaceholder';
+import TaskBoard from './TaskBoard';
 
 const Board = () => {
   return (
@@ -17,8 +17,8 @@ const Board = () => {
       <main className="flex flex-1 flex-col gap-4 px-gutter py-2 pb-6">
         <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,10fr)] xl:gap-6">
           <ProjectBoardSection />
-          <AddTaskPlaceholder />
-          <TaskBoardPlaceholder />
+          <AddTaskBoard />
+          <TaskBoard />
         </div>
         <ChartBoardPlaceholder />
       </main>

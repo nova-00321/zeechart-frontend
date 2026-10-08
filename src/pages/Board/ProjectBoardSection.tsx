@@ -108,7 +108,7 @@ const CONFIRM_COPY: Record<
   },
   delete: {
     title: 'Delete project?',
-    detail: 'will be permanently deleted. This can’t be undone.',
+    detail: 'and all of its tasks will be permanently deleted. This can’t be undone.',
     button: 'Delete',
     busy: 'Deleting…',
     tone: 'btn-danger',
