@@ -1,6 +1,6 @@
 /*
  * Floating layers: menus (Dropdown, Context menu; Select later), dialogs and
- * tooltips. z-index bands: menus 200 · dialogs 300 · tooltips 400 · popovers 3000 · toasts 5000
+ * tooltips. z-index bands: menus 200 · dialogs 300 · popovers 3000 · tooltips 4000 · toasts 5000
  * (popovers sit above dialogs so a date picker works inside a Modal).
  * Styled through the data-* attributes Radix sets, so keyboard and mouse
  * highlighting look identical:
@@ -194,7 +194,7 @@
  * ======================================================================== */
 
 @utility surface-tooltip {
-  z-index: 400;
+  z-index: 4000;
   max-width: 16rem;
   padding: 0.3rem 0.5rem;
   border-radius: 0.45rem;

@@ -11,3 +11,11 @@ export type UpdateTaskDto = Schemas['UpdateTaskDto'];
 // The contract also lists a task's relations (parent, children, project), but a list or create
 // response never includes them, so the app's type leaves them out.
 export type Task = Omit<Schemas['Task'], 'parent' | 'children' | 'project'>;
+export type CreateDependencyDto = Schemas['DependencyDto'];
+export type UpdateDependencyDto = Schemas['UpdateDependencyDto'];
+/** How two linked tasks are tied: FS finish to start, SS start to start, FF finish to finish, SF start to finish. */
+export type DependencyType = NonNullable<CreateDependencyDto['type']>;
+// The relations are left out for the same reason as on `Task`; `type` is narrowed to the four values.
+export type Dependency = Omit<Schemas['TaskDependency'], 'fromTask' | 'toTask' | 'type'> & {
+  type: DependencyType;
+};

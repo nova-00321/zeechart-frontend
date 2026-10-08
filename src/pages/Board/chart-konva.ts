@@ -1,0 +1,363 @@
+import Konva from 'konva';
+
+// The chart (@xpyjs/gantt) paints on a Konva canvas and has no option for three things the board
+// needs: rounded corners on the links, a lag badge on a link, and a task's name on its bar (inside
+// when it fits, to the right when it does not). All three are drawn here by hooking Konva itself,
+// which is the same module the chart uses. The hooks only touch the chart's own nodes (a link's
+// group id starts with "link-group-", a bar's with "chart-slider-bar-") and do nothing else.
+//
+// What the hooks need to know is kept in the two maps below, filled by ChartBoard.
+
+/** Lag of each link in days, by the link's id. Zero (or missing) draws no badge. */
+export const linkLags = new Map<string, number>();
+
+/** What the bar labels use: the names by task id and the colors of the app. */
+export const barLabels = {
+  names: new Map<string, string>(),
+  ink: '#111827',
+  halo: '#ffffff',
+};
+
+const LINK_PREFIX = 'link-group-';
+const BAR_PREFIX = 'chart-slider-bar-';
+const LABEL_PREFIX = 'zc-bar-label-';
+const CORNER_RADIUS = 8;
+/** The thickness of a link line; the chart draws a highlighted (hovered or selected) one thicker. */
+export const LINK_WIDTH = 1.5;
+const LABEL_SIZE = 12;
+const UUID_LENGTH = 36;
+
+type Points = number[];
+
+/** The part of Konva's scene canvas this file uses. */
+interface SceneCanvas {
+  getContext(): { _context: CanvasRenderingContext2D };
+  getPixelRatio(): number;
+}
+
+/** Badges waiting to be drawn after the whole layer, so that no bar or line ends up over one. */
+const pendingBadges: { points: Points; lag: number; color: string; highlight: boolean }[] = [];
+
+/**
+ * Konva's own functions, kept on the window the first time this file loads. Under hot reload this
+ * file runs again; wrapping the already wrapped functions would leave the old behaviour running
+ * under the new one, so every install wraps these originals instead.
+ */
+interface KonvaOriginals {
+  arrowSceneFunc: (this: Konva.Arrow, ctx: Konva.Context) => void;
+  lineSceneFunc: (this: Konva.Line, ctx: Konva.Context) => void;
+  layerDrawScene: (this: Konva.Layer, ...args: unknown[]) => unknown;
+}
+const originals = (): KonvaOriginals => {
+  const store = globalThis as unknown as { __zeeChartKonva?: KonvaOriginals };
+  return (store.__zeeChartKonva ??= {
+    arrowSceneFunc: (
+      Konva.Arrow.prototype as unknown as KonvaOriginals & {
+        _sceneFunc: KonvaOriginals['arrowSceneFunc'];
+      }
+    )._sceneFunc,
+    lineSceneFunc: (
+      Konva.Line.prototype as unknown as { _sceneFunc: KonvaOriginals['lineSceneFunc'] }
+    )._sceneFunc,
+    layerDrawScene: (
+      Konva.Layer.prototype as unknown as { drawScene: KonvaOriginals['layerDrawScene'] }
+    ).drawScene,
+  });
+};
+
+/** The id of the link a Konva arrow draws: the chart names its group "link-group-<id>-<from>-<to>-<type>". */
+const linkIdOf = (arrow: Konva.Arrow) =>
+  (arrow.getParent()?.id() ?? '').slice(LINK_PREFIX.length, LINK_PREFIX.length + UUID_LENGTH);
+
+const isLinkArrow = (arrow: Konva.Arrow) => (arrow.getParent()?.id() ?? '').startsWith(LINK_PREFIX);
+
+/** A polyline whose corners are rounded, each by at most half of the two segments it joins. */
+function roundedPath(ctx: CanvasRenderingContext2D, points: Points) {
+  ctx.beginPath();
+  ctx.moveTo(points[0]!, points[1]!);
+  for (let i = 2; i < points.length - 2; i += 2) {
+    const [px, py] = [points[i - 2]!, points[i - 1]!];
+    const [cx, cy] = [points[i]!, points[i + 1]!];
+    const [nx, ny] = [points[i + 2]!, points[i + 3]!];
+    const radius = Math.min(
+      CORNER_RADIUS,
+      Math.hypot(cx - px, cy - py) / 2,
+      Math.hypot(nx - cx, ny - cy) / 2,
+    );
+    ctx.arcTo(cx, cy, nx, ny, radius);
+  }
+  ctx.lineTo(points[points.length - 2]!, points[points.length - 1]!);
+}
+
+/** The point `distance` along the line from its start (the predecessor), kept before its end. */
+function pointAlong(points: Points, distance: number): { x: number; y: number } {
+  let total = 0;
+  for (let i = 0; i < points.length - 2; i += 2) {
+    total += Math.hypot(points[i + 2]! - points[i]!, points[i + 3]! - points[i + 1]!);
+  }
+  let left = Math.max(0, Math.min(distance, total - 14));
+  for (let i = 0; i < points.length - 2; i += 2) {
+    const [x1, y1, x2, y2] = [points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!];
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    if (left <= length || i === points.length - 4) {
+      const t = length === 0 ? 0 : Math.min(1, left / length);
+      return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
+    }
+    left -= length;
+  }
+  return { x: points[0]!, y: points[1]! };
+}
+
+/**
+ * The lag pill, on the line right next to its predecessor, so it is clear whose lag it is. Links
+ * that leave the same point (slot 0, 1, 2...) are set one after the other along their lines.
+ */
+function drawBadge(
+  ctx: CanvasRenderingContext2D,
+  badge: { points: Points; lag: number; color: string; highlight: boolean },
+  slot: number,
+) {
+  const text = `${badge.lag > 0 ? '+' : '−'}${Math.abs(badge.lag)}d`;
+  ctx.save();
+  ctx.font = '600 11px system-ui, sans-serif';
+  const width = ctx.measureText(text).width + 12;
+  const height = 17;
+  const spot = pointAlong(badge.points, 10 + width / 2 + slot * (width + 6));
+  ctx.beginPath();
+  ctx.roundRect(spot.x - width / 2, spot.y - height / 2, width, height, height / 2);
+  // A badge goes with its line: when the line is highlighted the pill is filled with the line's
+  // color, so it is clear which lag belongs to the line that is thick.
+  ctx.fillStyle = badge.highlight ? badge.color : '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = badge.highlight ? 2 : 1;
+  ctx.strokeStyle = badge.color;
+  ctx.setLineDash([]);
+  ctx.stroke();
+  ctx.fillStyle = badge.highlight ? '#ffffff' : badge.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, spot.x, spot.y + 0.5);
+  ctx.restore();
+}
+
+/**
+ * The whole route of a link. The chart draws a link as two nodes in one group: a Line for the long
+ * part and an Arrow for the last segment (with the head). Both are joined here into one list of
+ * points, in the group's own coordinates.
+ */
+function routeOf(arrow: Konva.Arrow): Points {
+  const line = arrow.getParent()?.findOne('Line') as Konva.Line | undefined;
+  const raw = [...(line?.points() ?? []), ...arrow.points()];
+  const route: Points = [];
+  for (let i = 0; i < raw.length; i += 2) {
+    const [x, y] = [raw[i]!, raw[i + 1]!];
+    // The two parts meet at a point, and the line may end with the same point twice.
+    if (route.length >= 2 && route[route.length - 2] === x && route[route.length - 1] === y)
+      continue;
+    route.push(x, y);
+  }
+  return route;
+}
+
+const isLinkLine = (line: Konva.Line) =>
+  line.className === 'Line' && (line.getParent()?.id() ?? '').startsWith(LINK_PREFIX);
+
+function patchLinks() {
+  const { arrowSceneFunc, lineSceneFunc } = originals();
+
+  // The Line part of a link is drawn by the Arrow below (as one rounded route), so it draws nothing
+  // on screen. It still draws on the hit canvas, so a click anywhere on the line is found.
+  (Konva.Line.prototype as unknown as { _sceneFunc: typeof lineSceneFunc })._sceneFunc = function (
+    this: Konva.Line,
+    ctx: Konva.Context,
+  ) {
+    if (isLinkLine(this) && !(ctx.canvas as { hitCanvas?: boolean }).hitCanvas) return;
+    return lineSceneFunc.call(this, ctx);
+  };
+
+  (Konva.Arrow.prototype as unknown as { _sceneFunc: typeof arrowSceneFunc })._sceneFunc =
+    function (this: Konva.Arrow, ctx: Konva.Context) {
+      const points = this.points();
+      if (!isLinkArrow(this) || points.length < 4) return arrowSceneFunc.call(this, ctx);
+      const route = routeOf(this);
+
+      // The whole route with rounded corners. (On the hit canvas too, so a click lands on the curve.)
+      roundedPath(ctx._context, route);
+      ctx.strokeShape(this);
+
+      // The arrow head: let Konva draw it on a short piece of the last segment, just the length of
+      // the head. (Drawing the whole segment again would cover the rounded corner before it with
+      // a square one.)
+      const attrs = this.attrs as { points: Points };
+      const [fromX, fromY, toX, toY] = points.slice(-4) as [number, number, number, number];
+      const run = Math.hypot(toX - fromX, toY - fromY);
+      const keep = Math.min(run, this.pointerLength() + 2);
+      const scale = run === 0 ? 0 : keep / run;
+      attrs.points = [toX - (toX - fromX) * scale, toY - (toY - fromY) * scale, toX, toY];
+      try {
+        arrowSceneFunc.call(this, ctx);
+      } finally {
+        attrs.points = points;
+      }
+
+      const lag = linkLags.get(linkIdOf(this));
+      if (lag && !(ctx.canvas as { hitCanvas?: boolean }).hitCanvas) {
+        const stroke = this.stroke();
+        // Kept in screen coordinates: it is drawn later, outside this arrow's transforms.
+        const transform = this.getAbsoluteTransform();
+        const absolute: Points = [];
+        for (let i = 0; i < route.length; i += 2) {
+          const point = transform.point({ x: route[i]!, y: route[i + 1]! });
+          absolute.push(point.x, point.y);
+        }
+        pendingBadges.push({
+          points: absolute,
+          lag,
+          color: typeof stroke === 'string' ? stroke : '#64748b',
+          highlight: this.strokeWidth() > LINK_WIDTH + 0.5,
+        });
+      }
+    };
+}
+
+/** White on a dark bar, dark on a light one. */
+function textColorFor(fill: unknown): string {
+  const hex =
+    typeof fill === 'string' ? /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(fill) : null;
+  if (!hex) return barLabels.ink;
+  const [r, g, b] = [hex[1]!, hex[2]!, hex[3]!].map((part) => parseInt(part, 16));
+  return 0.299 * r! + 0.587 * g! + 0.114 * b! < 150 ? '#ffffff' : '#111827';
+}
+
+/**
+ * Put each bar's name on it: inside when the whole name fits, otherwise to the right of the bar.
+ * Runs before a layer is drawn, so every redraw (a drag, a resize, a new zoom) has labels that
+ * match the bars. A label is a child of the bar's group, so it moves with the bar.
+ */
+function syncLabels(layer: Konva.Layer) {
+  const bars = layer.find((node: Konva.Node) => node.id().startsWith(BAR_PREFIX));
+  for (const group of bars) {
+    const taskId = group.id().slice(BAR_PREFIX.length);
+    const slider = (group as Konva.Group).getChildren()[0] as Konva.Group | undefined;
+    const labelId = `${LABEL_PREFIX}${taskId}`;
+    const existing = slider?.findOne(`#${labelId}`) as Konva.Text | undefined;
+    const name = barLabels.names.get(taskId);
+    const body = slider?.getChildren()[0];
+    // No name (an empty row), or a milestone (the chart labels those itself): no label.
+    if (!slider || !name || !body || body.className === 'RegularPolygon') {
+      existing?.destroy();
+      continue;
+    }
+
+    const label =
+      existing ??
+      new Konva.Text({
+        id: labelId,
+        listening: false,
+        fontSize: LABEL_SIZE,
+        fontStyle: '600',
+        wrap: 'none',
+        verticalAlign: 'middle',
+      });
+    if (!existing) slider.add(label);
+    label.text(name);
+    label.fontFamily(getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif');
+    const textWidth = label.measureSize(name).width;
+    const barWidth = slider.width();
+    const isGroup = body.className !== 'Rect';
+    const fits = textWidth + 20 <= barWidth;
+    if (fits && isGroup) {
+      // A group's bracket is a thin line: the name is centred under it.
+      label.setAttrs({
+        x: (barWidth - textWidth) / 2,
+        y: 10,
+        height: 14,
+        fill: barLabels.ink,
+        stroke: undefined,
+        strokeWidth: 0,
+      });
+    } else if (fits) {
+      label.setAttrs({
+        x: (barWidth - textWidth) / 2,
+        y: 0,
+        height: slider.height(),
+        fill: textColorFor(body.getAttr('fill')),
+        stroke: undefined,
+        strokeWidth: 0,
+      });
+    } else {
+      // Not enough room on the bar: to its right, with a halo so lines under it stay readable.
+      label.setAttrs({
+        x: barWidth + 8,
+        y: 0,
+        height: slider.height(),
+        fill: barLabels.ink,
+        stroke: barLabels.halo,
+        strokeWidth: 3,
+        fillAfterStrokeEnabled: true,
+      });
+    }
+    label.moveToTop();
+  }
+}
+
+/** Draw the lag badges over everything the layer has drawn (bars, labels, other lines). */
+function flushBadges(layer: Konva.Layer, can: SceneCanvas | undefined) {
+  if (pendingBadges.length === 0) return;
+  const canvas = can ?? layer.getCanvas();
+  const context = canvas.getContext()._context;
+  const ratio = canvas.getPixelRatio();
+  context.save();
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  // Links leaving the same point share a slot counter, so their badges do not sit on each other.
+  const taken = new Map<string, number>();
+  for (const badge of pendingBadges) {
+    const key = `${Math.round(badge.points[0]!)},${Math.round(badge.points[1]!)}`;
+    const slot = taken.get(key) ?? 0;
+    taken.set(key, slot + 1);
+    drawBadge(context, badge, slot);
+  }
+  context.restore();
+}
+
+const bodyLayers = new WeakMap<Konva.Layer, boolean>();
+
+function patchLabels() {
+  const proto = Konva.Layer.prototype as unknown as {
+    drawScene: (this: Konva.Layer, ...args: unknown[]) => unknown;
+  };
+  const original = originals().layerDrawScene;
+  proto.drawScene = function (this: Konva.Layer, ...args: unknown[]) {
+    // Only the chart's body layer has bars; it is the one with the links group.
+    let isBody = bodyLayers.get(this);
+    if (isBody === undefined) {
+      isBody = !!this.findOne('.links-group');
+      bodyLayers.set(this, isBody);
+    }
+    if (!isBody) return original.apply(this, args);
+    pendingBadges.length = 0;
+    syncLabels(this);
+    const result = original.apply(this, args);
+    flushBadges(this, args[0] as SceneCanvas | undefined);
+    return result;
+  };
+}
+
+/** Hook Konva. Safe to call again, and under hot reload: it wraps the saved originals each time. */
+export function installChartPatches() {
+  patchLinks();
+  patchLabels();
+}
+
+/** Forget the selected links, so their lines go back to the normal thickness. */
+export function clearLinkSelection(instance: unknown): void {
+  const chart = (
+    instance as {
+      context?: { renderer?: { chart?: { linkGroup?: { selectedMap?: Map<unknown, unknown> } } } };
+    } | null
+  )?.context?.renderer?.chart;
+  const selected = chart?.linkGroup?.selectedMap;
+  if (!selected || selected.size === 0) return;
+  selected.clear();
+  (instance as { render: () => void }).render();
+}
