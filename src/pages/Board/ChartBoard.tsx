@@ -63,6 +63,8 @@ import { PHONE_QUERY, useMediaQuery } from './use-media-query';
 // Row height of the chart. A row of the left table and its bar share it, so they always line up.
 const ROW_HEIGHT = 44;
 const HEADER_HEIGHT = 48;
+/** No events: what the layout is given while the Events row is hidden. */
+const NO_EVENTS: readonly ProjectEvent[] = [];
 const TABLE_WIDTH = 380;
 
 /** How much of the chart's width the task list takes: none on a phone, where it is hidden. */
@@ -134,6 +136,8 @@ export default function ChartBoard({
   const visibleRange = useAppStore((state) => state.visibleRange);
   // The project's events: a lane of bars on the first row, and a tint down the chart.
   const storeEvents = useAppStore((state) => state.events);
+  // The toolbar's Events switch: off takes the Events row (and its bars and bands) away.
+  const showEvents = useAppStore((state) => state.showEvents);
   const range = useMemo(
     () => effectiveRange(tasks, visibleRange, storeEvents),
     [tasks, visibleRange, storeEvents],
@@ -187,12 +191,13 @@ export default function ChartBoard({
   const scale = useMemo(() => scaleFor(zoom, timelineWidth), [zoom, timelineWidth]);
   const data = useMemo(
     () => [
-      eventsLaneRow(),
+      // The Events row is the first row of the chart; without it the tasks start there.
+      ...(showEvents ? [eventsLaneRow()] : []),
       ...taskRows,
-      ...fillerRows(fitRows - tasks.length - 2),
+      ...fillerRows(fitRows - tasks.length - (showEvents ? 2 : 1)),
       endMarker(range.endTime),
     ],
-    [taskRows, fitRows, tasks.length, range.endTime],
+    [showEvents, taskRows, fitRows, tasks.length, range.endTime],
   );
 
   // Lets table cells hold React components. A task keeps the same cell element for as long as it
@@ -207,9 +212,9 @@ export default function ChartBoard({
         collect(item.children);
       });
     collect(taskRows);
-    ids.add(EVENTS_LANE_ID);
+    if (showEvents) ids.add(EVENTS_LANE_ID);
     cells.retain(ids);
-  }, [cells, taskRows]);
+  }, [cells, taskRows, showEvents]);
   useEffect(() => () => cells.destroy(), [cells]);
 
   // Bring today into view when a project's tasks have arrived (not before: the chart is still the
@@ -420,7 +425,7 @@ export default function ChartBoard({
     if (selectedProjectId) void fetchEvents(selectedProjectId);
     else clearEvents();
   }, [selectedProjectId, tasksProp]);
-  const eventLayout = useEventLayout(frameRef, instanceOf, events);
+  const eventLayout = useEventLayout(frameRef, instanceOf, showEvents ? events : NO_EVENTS);
   const addEvent = useCallback((day: string) => {
     if (useAppStore.getState().selectedProjectId) setEventDialog({ start: day });
   }, []);
@@ -950,7 +955,9 @@ export default function ChartBoard({
         onMouseLeave={clearBadgeHover}
         onClick={clearOnEmptyClick}
       >
-        <EventBands layout={eventLayout} events={events} headerHeight={HEADER_HEIGHT} />
+        {showEvents && (
+          <EventBands layout={eventLayout} events={events} headerHeight={HEADER_HEIGHT} />
+        )}
         <XGanttReact
           key={treeKey}
           ref={ganttRef}
@@ -968,17 +975,19 @@ export default function ChartBoard({
           onContextMenuLink={onContextMenuLink}
           onError={onChartError}
         />
-        <EventStrip
-          layout={eventLayout}
-          events={events}
-          headerHeight={HEADER_HEIGHT}
-          rowHeight={ROW_HEIGHT}
-          instanceOf={instanceOf}
-          onCreate={addEvent}
-          onEdit={(event) => setEventDialog({ event })}
-          onDraft={setEventDraft}
-          onCommit={(draft) => void commitEventDates(draft)}
-        />
+        {showEvents && (
+          <EventStrip
+            layout={eventLayout}
+            events={events}
+            headerHeight={HEADER_HEIGHT}
+            rowHeight={ROW_HEIGHT}
+            instanceOf={instanceOf}
+            onCreate={addEvent}
+            onEdit={(event) => setEventDialog({ event })}
+            onDraft={setEventDraft}
+            onCommit={(draft) => void commitEventDates(draft)}
+          />
+        )}
         {empty && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 px-4 text-center">
             <p className="text-lead font-semibold text-ink">{message.title}</p>

@@ -116,6 +116,10 @@ export interface EventDraft {
 
 /** The width of the grip on each end of an event's bar. */
 const GRIP = 8;
+/** How far the pointer has to move, in pixels, before a press on a bar is a drag and not a click. */
+const DRAG_THRESHOLD = 4;
+const dayDiff = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 /** The first row of the chart: the events' bars, and a lane that makes an event where it is clicked. */
 export function EventStrip({
@@ -131,6 +135,18 @@ export function EventStrip({
 }: StripProps) {
   // The event's own dates when its drag began, to tell a real change from a click on the grip.
   const dragFrom = useRef<{ startDate: string; endDate: string } | null>(null);
+  // A press on the bar itself (not a grip): dragging it moves the whole event, the same number of
+  // days at both ends. Without moving it is a click, and opens the editor.
+  const bodyDrag = useRef<{
+    x0: number;
+    first: string;
+    last: string;
+    startLeft: number;
+    half: number;
+    moved: boolean;
+    delta: number;
+  } | null>(null);
+  const suppressClick = useRef(false);
   // The lane sits over the chart, so the chart never sees the wheel there: pass it on (Shift turns
   // the wheel sideways, as it does in the chart itself).
   const passWheelOn = useCallback(
@@ -217,6 +233,70 @@ export function EventStrip({
   });
   const gripWidth = (width: number) => Math.min(GRIP, Math.floor(width / 3));
 
+  // The pointer's move, in days: the day under the bar's first edge, once shifted by the pointer's
+  // distance (and half a day, so the bar goes to the nearest day), tells how many days to move it.
+  const bodyHandlers = (event: ProjectEvent) => {
+    const draftFor = (first: string, last: string, delta: number): EventDraft => ({
+      id: event.id,
+      startDate: addDaysIso(first, delta),
+      endDate: addDaysIso(last, delta),
+    });
+    return {
+      onPointerDown: (down: ReactPointerEvent<HTMLElement>) => {
+        if (down.button !== 0) return;
+        // A new press: any click left over from the last drag is forgotten.
+        suppressClick.current = false;
+        const instance = instanceOf();
+        const first = event.startDate.slice(0, 10);
+        const last = event.endDate.slice(0, 10);
+        const startLeft = leftOfDay(instance, first);
+        const nextLeft = leftOfDay(instance, addDaysIso(first, 1));
+        if (startLeft === undefined || nextLeft === undefined) return;
+        down.currentTarget.setPointerCapture(down.pointerId);
+        bodyDrag.current = {
+          x0: down.clientX,
+          first,
+          last,
+          startLeft,
+          half: (nextLeft - startLeft) / 2,
+          moved: false,
+          delta: 0,
+        };
+      },
+      onPointerMove: (move: ReactPointerEvent<HTMLElement>) => {
+        const drag = bodyDrag.current;
+        if (!drag) return;
+        const dx = move.clientX - drag.x0;
+        if (!drag.moved && Math.abs(dx) < DRAG_THRESHOLD) return;
+        drag.moved = true;
+        const day = dayAtLeft(instanceOf(), drag.startLeft + dx + drag.half);
+        if (!day) return;
+        const delta = dayDiff(drag.first, day);
+        if (delta === drag.delta) return;
+        drag.delta = delta;
+        onDraft(draftFor(drag.first, drag.last, delta));
+      },
+      onPointerUp: (up: ReactPointerEvent<HTMLElement>) => {
+        const drag = bodyDrag.current;
+        bodyDrag.current = null;
+        if (!drag) return;
+        if (up.currentTarget.hasPointerCapture(up.pointerId)) {
+          up.currentTarget.releasePointerCapture(up.pointerId);
+        }
+        // Not moved: it was a click, and the button's own click handler opens the editor.
+        if (!drag.moved) return;
+        // The click that follows the end of a drag is not a click on the bar.
+        suppressClick.current = true;
+        if (drag.delta === 0) onDraft(null);
+        else onCommit(draftFor(drag.first, drag.last, drag.delta));
+      },
+      onPointerCancel: () => {
+        if (bodyDrag.current?.moved) onDraft(null);
+        bodyDrag.current = null;
+      },
+    };
+  };
+
   return (
     <div
       ref={passWheelOn}
@@ -255,7 +335,7 @@ export function EventStrip({
                 <button
                   type="button"
                   aria-label={`Event ${event.name}, ${describe(event)}`}
-                  className="pointer-events-auto absolute flex cursor-pointer items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm hover:brightness-95"
+                  className="pointer-events-auto absolute flex cursor-grab touch-none items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm select-none hover:brightness-95 active:cursor-grabbing"
                   style={{
                     left: box.left,
                     width: box.width,
@@ -265,8 +345,13 @@ export function EventStrip({
                     color: textOn(event.color),
                     fontSize: barHeight >= 18 ? 11 : 10,
                   }}
+                  {...bodyHandlers(event)}
                   onClick={(click) => {
                     click.stopPropagation();
+                    if (suppressClick.current) {
+                      suppressClick.current = false;
+                      return;
+                    }
                     onEdit(event);
                   }}
                 >

@@ -128,6 +128,9 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const setZoom = useAppStore((state) => state.setZoom);
   const visibleRange = useAppStore((state) => state.visibleRange);
   const setVisibleRange = useAppStore((state) => state.setVisibleRange);
+  // The Events switch is shared with the chart (it shows or hides the Events row).
+  const showEvents = useAppStore((state) => state.showEvents);
+  const setShowEvents = useAppStore((state) => state.setShowEvents);
 
   // The range the chart shows now, and the one being edited in the picker. Apply is available once
   // they differ. An edit belongs to the range it started from: when the chart's range changes by
@@ -214,8 +217,12 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
             key={tool.id}
             icon={tool.icon}
             label={tool.label}
-            checked={on[tool.id] ?? false}
-            onChange={(checked) => setOn((current) => ({ ...current, [tool.id]: checked }))}
+            checked={tool.id === 'events' ? showEvents : (on[tool.id] ?? false)}
+            onChange={(checked) =>
+              tool.id === 'events'
+                ? setShowEvents(checked)
+                : setOn((current) => ({ ...current, [tool.id]: checked }))
+            }
           />
         ))}
       </div>

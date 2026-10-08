@@ -17,8 +17,11 @@ export interface ChartViewSlice {
    * today" reaching outside the range). Null: the range is worked out from the tasks.
    */
   visibleRange: DateSpan | null;
+  /** Whether the Events row (and the events drawn on the chart) is shown: the toolbar's switch. */
+  showEvents: boolean;
   setZoom: (zoom: number) => void;
   setVisibleRange: (range: DateSpan | null) => void;
+  setShowEvents: (show: boolean) => void;
 }
 
 // The view lives in the store, not in the chart's own state, so the toolbar and the chart share it
@@ -26,6 +29,8 @@ export interface ChartViewSlice {
 export const createChartViewSlice: StateCreator<ChartViewSlice> = (set) => ({
   zoom: DEFAULT_ZOOM,
   visibleRange: null,
+  showEvents: true,
   setZoom: (zoom) => set({ zoom: Math.min(100, Math.max(0, zoom)) }),
   setVisibleRange: (visibleRange) => set({ visibleRange }),
+  setShowEvents: (showEvents) => set({ showEvents }),
 });
