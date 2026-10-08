@@ -111,6 +111,13 @@ export default function ChartBoard({
   const [syncKey, setSyncKey] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const taskRows = useMemo(() => buildChartData(tasks), [tasks, syncKey]);
+  // Which task is under which group. The chart updates its data in place, but its index of tasks
+  // goes stale when a task changes parent (grouping, ungrouping): a bar dragged afterwards is no
+  // longer found, so its move can't be read. A new tree shape builds a fresh chart instead.
+  const treeKey = useMemo(
+    () => tasks.map((task) => `${task.id}:${task.parentId ?? ''}:${task.type}`).join('|'),
+    [tasks],
+  );
   // The view comes from the store (the toolbar changes it): how far the timeline is zoomed, and
   // the days it covers when the user has chosen them.
   const zoom = useAppStore((state) => state.zoom);
@@ -496,6 +503,8 @@ export default function ChartBoard({
       };
     });
     if (moves.some((move) => !move || !move.startDate || !move.endDate)) {
+      // Temporary, to find why a drag can't be read: what the chart reported, and what was made of it.
+      console.warn('[onMove] unreadable drag', { changes, moves });
       toast.error("Couldn't read the new dates", {
         description: 'The task stays where it was. Try the move again.',
       });
@@ -846,6 +855,7 @@ export default function ChartBoard({
       >
         <EventBands layout={eventLayout} events={events} headerHeight={HEADER_HEIGHT} />
         <XGanttReact
+          key={treeKey}
           ref={ganttRef}
           options={options}
           style={{ position: 'absolute', inset: 0 }}
