@@ -35,6 +35,17 @@ export function scrollLeftOf(instance: unknown): number {
   return internals(instance)?.getScrollbar().getScrollPosition().x ?? 0;
 }
 
+export function scrollTopOf(instance: unknown): number {
+  return internals(instance)?.getScrollbar().getScrollPosition().y ?? 0;
+}
+
+/** Scroll to a pixel position in both directions at once (the chart keeps it inside the content). */
+export function scrollToPosition(instance: unknown, position: { x: number; y: number }): void {
+  internals(instance)
+    ?.getScrollbar()
+    .scrollTo({ x: Math.max(0, position.x), y: Math.max(0, position.y) }, 'drag');
+}
+
 /**
  * Lay the chart out now. The chart does this by itself a moment after its options change, and until
  * then the scrollbar still has the old content width and would stop a scroll at the old end.

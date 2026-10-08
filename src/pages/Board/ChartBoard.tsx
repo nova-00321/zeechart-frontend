@@ -16,7 +16,9 @@ import {
   layoutNow,
   scrollDateToCenter,
   scrollLeftOf,
+  scrollToPosition,
   scrollToX,
+  scrollTopOf,
   type AxisDate,
 } from './chart-scroll';
 import { effectiveRange, rangeIncluding, scaleFor } from './chart-view';
@@ -254,14 +256,18 @@ export default function ChartBoard({
     }
   }, [selectedProjectId]);
 
-  // Panning: pressing on the empty grid and dragging scrolls the timeline sideways. A press on a
+  // Panning: pressing on the empty grid and dragging scrolls the timeline, sideways and up or down. A press on a
   // bar, a link or a link dot is theirs, not a pan.
-  const panFrom = useRef<{ x: number; scroll: number } | null>(null);
+  const panFrom = useRef<{ x: number; y: number; scrollX: number; scrollY: number } | null>(null);
   useEffect(() => {
     const move = (event: MouseEvent) => {
       const from = panFrom.current;
       if (!from) return;
-      scrollToX(instanceOf(), from.scroll - (event.clientX - from.x));
+      // The timeline follows the pointer: dragging left or up shows what is to the right or below.
+      scrollToPosition(instanceOf(), {
+        x: from.scrollX - (event.clientX - from.x),
+        y: from.scrollY - (event.clientY - from.y),
+      });
     };
     const stop = () => {
       if (!panFrom.current) return;
@@ -281,7 +287,12 @@ export default function ChartBoard({
       if (event.button !== 0 || (event.target as HTMLElement).tagName !== 'CANVAS') return;
       const instance = instanceOf();
       if (!instance || !isEmptyGrid(instance, event)) return;
-      panFrom.current = { x: event.clientX, scroll: scrollLeftOf(instance) };
+      panFrom.current = {
+        x: event.clientX,
+        y: event.clientY,
+        scrollX: scrollLeftOf(instance),
+        scrollY: scrollTopOf(instance),
+      };
       document.body.style.cursor = 'grabbing';
     },
     [instanceOf],
