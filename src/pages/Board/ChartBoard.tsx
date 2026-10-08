@@ -166,7 +166,7 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
     setHover(null);
     useAppStore.getState().moveTasks(
       changes
-        .filter(({ row }) => !isFiller(row))
+        .filter(({ row }) => row && !isFiller(row))
         .map(({ row }) => ({
           id: row.id,
           startDate: toDay(row.startTime),
