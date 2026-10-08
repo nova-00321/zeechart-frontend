@@ -3,6 +3,7 @@ import '@xpyjs/gantt-react/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Task } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
+import { toast } from '../../store/toast-store';
 import {
   buildChartData,
   chartRange,
@@ -54,7 +55,10 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
   const tasks = tasksProp ?? storeTasks;
 
   const colors = useChartColors();
-  const taskRows = useMemo(() => buildChartData(tasks), [tasks]);
+  // `syncKey` forces new rows (and so a repaint from the stored dates) after a drag was dropped.
+  const [syncKey, setSyncKey] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const taskRows = useMemo(() => buildChartData(tasks), [tasks, syncKey]);
   const range = useMemo(() => chartRange(tasks), [tasks]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = tasks.find((task) => task.id === editingId);
@@ -161,19 +165,32 @@ export default function ChartBoard({ tasks: tasksProp, unit = 'day' }: ChartBoar
     setHover((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current));
   }, []);
   const onLeaveSlider = useCallback(() => setHover(null), []);
-  // Drag ended: the store takes the new dates now and the API is called behind the scenes.
-  const onMove = useCallback((changes: { row: ChartItem }[]) => {
+  // Drag ended: the store takes the new dates now and the API is called behind the scenes. The
+  // chart reports every task the drag touched (the bar, and its groups when they stretched), each
+  // with its new dates in "row". If any of them can't be read the whole drag is dropped and the
+  // chart goes back to the saved dates: saving the rest would store a group's new range while the
+  // task that caused it keeps its old dates.
+  const onMove = useCallback((changes: { row?: ChartItem; old?: { id?: string } }[]) => {
     setHover(null);
-    useAppStore.getState().moveTasks(
-      changes
-        .filter(({ row }) => row && !isFiller(row))
-        .map(({ row }) => ({
-          id: row.id,
-          startDate: toDay(row.startTime),
-          endDate: toDay(row.endTime),
-        }))
-        .filter((change) => change.startDate && change.endDate),
-    );
+    const instance = ganttRef.current?.getInstance();
+    const moves = changes.map(({ row, old }) => {
+      const source = (row ?? (old?.id ? instance?.getDataById(old.id) : undefined)) as
+        ChartItem | undefined;
+      if (!source || isFiller(source)) return null;
+      return {
+        id: source.id,
+        startDate: toDay(source.startTime),
+        endDate: toDay(source.endTime),
+      };
+    });
+    if (moves.some((move) => !move || !move.startDate || !move.endDate)) {
+      toast.error("Couldn't read the new dates", {
+        description: 'The task stays where it was. Try the move again.',
+      });
+      setSyncKey((key) => key + 1);
+      return;
+    }
+    useAppStore.getState().moveTasks(moves.filter((move) => move !== null));
   }, []);
 
   const options = useMemo<IOptions>(
