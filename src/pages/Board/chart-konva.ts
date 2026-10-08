@@ -14,6 +14,8 @@ export const linkLags = new Map<string, number>();
 /** What the bar labels use: the names by task id and the colors of the app. */
 export const barLabels = {
   names: new Map<string, string>(),
+  /** The color of each task, by task id (a milestone's diamond is kept in this color, see below). */
+  colors: new Map<string, string>(),
   ink: '#111827',
   halo: '#ffffff',
 };
@@ -33,6 +35,18 @@ type Points = number[];
 interface SceneCanvas {
   getContext(): { _context: CanvasRenderingContext2D };
   getPixelRatio(): number;
+}
+
+/** Called after each draw of the chart's body (scrolling, zooming, dragging...). */
+const drawListeners = new Set<() => void>();
+
+/**
+ * Be told whenever the chart has been drawn, which is whenever its scroll position, scale or size
+ * may have changed. Used to keep the HTML laid over the chart (the events) in step with it.
+ */
+export function onChartDraw(listener: () => void): () => void {
+  drawListeners.add(listener);
+  return () => void drawListeners.delete(listener);
 }
 
 /** Badges waiting to be drawn after the whole layer, so that no bar or line ends up over one. */
@@ -258,6 +272,12 @@ function syncLabels(layer: Konva.Layer) {
     const existing = slider?.findOne(`#${labelId}`) as Konva.Text | undefined;
     const name = barLabels.names.get(taskId);
     const body = slider?.getChildren()[0];
+    // A milestone's diamond gets its fill when the chart first draws it and never again, so a new
+    // color of the task would not show. Put the task's color on it at every draw.
+    if (body?.className === 'RegularPolygon') {
+      const color = barLabels.colors.get(taskId);
+      if (color && body.getAttr('fill') !== color) body.setAttr('fill', color);
+    }
     // No name (an empty row), or a milestone (the chart labels those itself): no label.
     if (!slider || !name || !body || body.className === 'RegularPolygon') {
       existing?.destroy();
@@ -356,6 +376,7 @@ function patchLabels() {
     syncLabels(this);
     const result = original.apply(this, args);
     flushBadges(this, args[0] as SceneCanvas | undefined);
+    drawListeners.forEach((listener) => listener());
     return result;
   };
 }

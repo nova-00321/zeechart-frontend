@@ -1,5 +1,5 @@
 import type { IOptions } from '@xpyjs/gantt-react';
-import type { Task } from '../../api/types';
+import type { ProjectEvent, Task } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
 import { DEFAULT_ZOOM, type DateSpan } from '../../store/chart-view-slice';
 import { chartRange } from './chart-data';
@@ -85,9 +85,16 @@ export function scaleFor(zoom: number, viewportWidth: number): ChartScale {
   };
 }
 
-/** The days the chart covers: the range the user chose, or one that fits the tasks and today. */
-export function effectiveRange(tasks: readonly Task[], visibleRange: DateSpan | null): DateSpan {
-  return visibleRange ?? chartRange(tasks);
+/**
+ * The days the chart covers: the range the user chose, or one that fits the tasks, the events and
+ * today.
+ */
+export function effectiveRange(
+  tasks: readonly Task[],
+  visibleRange: DateSpan | null,
+  events: readonly ProjectEvent[] = [],
+): DateSpan {
+  return visibleRange ?? chartRange([...tasks, ...events]);
 }
 
 const parseIso = (iso: string) => {

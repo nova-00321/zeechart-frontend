@@ -1,0 +1,282 @@
+import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import type { ProjectEvent } from '../../api/types';
+import Tooltip from '../../components/ui/Tooltip';
+import { PlusIcon } from '../TokenSample/icons';
+import { addDaysIso, dayAtLeft, leftOfDay } from './chart-axis';
+import type { EventLayout } from './event-layout';
+import { formatDay } from './task-format';
+
+// The project's events on the chart. They are HTML laid over the chart's canvas, not shapes in it,
+// so they are real buttons (focus, tooltips, clicks) and take the page's fonts and colors. Three
+// parts share one EventLayout (see event-layout.ts), the pixel positions worked out from the
+// chart's own time axis:
+//   - bands: a faint tint of the event's color over its days, down the whole chart, under the canvas
+//   - the strip: the events' bars on the first row of the chart (the "Events" lane), and the lane
+//     itself, which makes a new event where it is clicked
+//   - the lane's label in the task list on the left
+
+/** The covered days, for a tooltip: "Oct 5, 2026 – Oct 12, 2026". */
+const describe = (event: ProjectEvent) =>
+  event.startDate.slice(0, 10) === event.endDate.slice(0, 10)
+    ? formatDay(event.startDate)
+    : `${formatDay(event.startDate)} – ${formatDay(event.endDate)}`;
+
+/** White on a dark color, dark on a light one. */
+function textOn(color: string): string {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+  if (!hex) return '#ffffff';
+  const [r, g, b] = [hex[1]!, hex[2]!, hex[3]!].map((part) => parseInt(part, 16));
+  return 0.299 * r! + 0.587 * g! + 0.114 * b! < 150 ? '#ffffff' : '#111827';
+}
+
+/** Events that overlap go on separate lines of the lane; the others share the first. */
+function packLines(events: readonly ProjectEvent[]) {
+  const ends: string[] = [];
+  const line: Record<string, number> = {};
+  for (const event of [...events].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
+    const free = ends.findIndex((end) => end < event.startDate);
+    const index = free < 0 ? ends.length : free;
+    ends[index] = event.endDate;
+    line[event.id] = index;
+  }
+  return { line, count: Math.max(1, ends.length) };
+}
+
+interface BandsProps {
+  layout: EventLayout | null;
+  events: readonly ProjectEvent[];
+  headerHeight: number;
+}
+
+/** The faint colored stripe over an event's days, from the first row down. It sits under the canvas. */
+export function EventBands({ layout, events, headerHeight }: BandsProps) {
+  if (!layout) return null;
+  const { chart } = layout;
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute overflow-hidden"
+      style={{
+        left: chart.left,
+        top: chart.top + headerHeight,
+        width: chart.width,
+        height: Math.max(0, chart.height - headerHeight),
+      }}
+    >
+      {events.map((event) => {
+        const box = layout.boxes[event.id];
+        if (!box) return null;
+        return (
+          <div
+            key={event.id}
+            className="absolute inset-y-0"
+            style={{
+              left: box.left,
+              width: box.width,
+              backgroundColor: `color-mix(in srgb, ${event.color} 13%, transparent)`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+interface StripProps {
+  layout: EventLayout | null;
+  events: readonly ProjectEvent[];
+  headerHeight: number;
+  rowHeight: number;
+  /** The chart, to turn a click into a day. */
+  instanceOf: () => unknown;
+  onCreate: (day: string) => void;
+  onEdit: (event: ProjectEvent) => void;
+  /** While an edge is dragged: the dates the event would have now; null when the drag is over. */
+  onDraft: (draft: EventDraft | null) => void;
+  /** The drag ended on new dates: save them. */
+  onCommit: (draft: EventDraft) => void;
+}
+
+/** The dates an event has while one of its edges is being dragged. */
+export interface EventDraft {
+  id: string;
+  startDate: string;
+  endDate: string;
+}
+
+/** The width of the grip on each end of an event's bar. */
+const GRIP = 8;
+
+/** The first row of the chart: the events' bars, and a lane that makes an event where it is clicked. */
+export function EventStrip({
+  layout,
+  events,
+  headerHeight,
+  rowHeight,
+  instanceOf,
+  onCreate,
+  onEdit,
+  onDraft,
+  onCommit,
+}: StripProps) {
+  // The event's own dates when its drag began, to tell a real change from a click on the grip.
+  const dragFrom = useRef<{ startDate: string; endDate: string } | null>(null);
+  if (!layout) return null;
+  const { chart, scrollX, scrollY } = layout;
+  const { line, count } = packLines(events);
+  const barHeight = Math.min(26, Math.floor((rowHeight - 8 - (count - 1) * 2) / count));
+
+  // Dragging an edge: the day boundary nearest to the pointer becomes the new start (left edge) or
+  // the end of the day before it (right edge), so the bar always covers whole days, and the start
+  // never passes the end.
+  const draftAt = (
+    event: ProjectEvent,
+    edge: 'start' | 'end',
+    drag: ReactPointerEvent<HTMLElement>,
+  ): EventDraft | null => {
+    const strip = drag.currentTarget.closest<HTMLElement>('[data-event-strip]');
+    const instance = instanceOf();
+    const first = event.startDate.slice(0, 10);
+    const last = event.endDate.slice(0, 10);
+    const dayStart = leftOfDay(instance, first);
+    const nextDayStart = leftOfDay(instance, addDaysIso(first, 1));
+    if (!strip || dayStart === undefined || nextDayStart === undefined) return null;
+    const x = drag.clientX - strip.getBoundingClientRect().left;
+    const boundary = dayAtLeft(instance, scrollX + x + (nextDayStart - dayStart) / 2);
+    if (!boundary) return null;
+    if (edge === 'start') {
+      return { id: event.id, startDate: boundary > last ? last : boundary, endDate: last };
+    }
+    const end = addDaysIso(boundary, -1);
+    return { id: event.id, startDate: first, endDate: end < first ? first : end };
+  };
+
+  const gripHandlers = (event: ProjectEvent, edge: 'start' | 'end') => ({
+    onPointerDown: (drag: ReactPointerEvent<HTMLElement>) => {
+      if (drag.button !== 0) return;
+      drag.stopPropagation();
+      drag.currentTarget.setPointerCapture(drag.pointerId);
+      dragFrom.current = {
+        startDate: event.startDate.slice(0, 10),
+        endDate: event.endDate.slice(0, 10),
+      };
+    },
+    onPointerMove: (drag: ReactPointerEvent<HTMLElement>) => {
+      if (!dragFrom.current) return;
+      const draft = draftAt(event, edge, drag);
+      if (draft) onDraft(draft);
+    },
+    onPointerUp: (drag: ReactPointerEvent<HTMLElement>) => {
+      const from = dragFrom.current;
+      dragFrom.current = null;
+      if (!from) return;
+      drag.currentTarget.releasePointerCapture(drag.pointerId);
+      const draft = draftAt(event, edge, drag);
+      if (draft && (draft.startDate !== from.startDate || draft.endDate !== from.endDate)) {
+        onCommit(draft);
+      } else {
+        onDraft(null);
+      }
+    },
+    onPointerCancel: () => {
+      dragFrom.current = null;
+      onDraft(null);
+    },
+    // A click on a grip is the end of a drag, not a click on the bar: it does not open the editor.
+    onClick: (click: { stopPropagation: () => void }) => click.stopPropagation(),
+  });
+  const gripWidth = (width: number) => Math.min(GRIP, Math.floor(width / 3));
+
+  return (
+    <div
+      data-event-strip
+      className="pointer-events-none absolute z-10 overflow-hidden"
+      style={{
+        left: chart.left,
+        top: chart.top + headerHeight,
+        width: chart.width,
+        height: Math.max(0, chart.height - headerHeight),
+      }}
+    >
+      {/* The lane is the row of the chart that moves with the rows when they scroll. */}
+      <div
+        role="presentation"
+        aria-label="Events"
+        title="Click a day to add an event"
+        className="pointer-events-auto absolute inset-x-0 cursor-copy hover:bg-accent-soft/40"
+        style={{ top: -scrollY, height: rowHeight }}
+        onClick={(click) => {
+          // A click on a bar is the bar's; this is a click on the empty lane.
+          if (click.target !== click.currentTarget) return;
+          const day = dayAtLeft(instanceOf(), scrollX + click.nativeEvent.offsetX);
+          if (day) onCreate(day);
+        }}
+      >
+        {events.map((event) => {
+          const box = layout.boxes[event.id];
+          if (!box) return null;
+          return (
+            <Tooltip key={event.id} content={`${event.name} · ${describe(event)}`} side="bottom">
+              <button
+                type="button"
+                aria-label={`Event ${event.name}, ${describe(event)}`}
+                className="absolute flex cursor-pointer items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm hover:brightness-95"
+                style={{
+                  left: box.left,
+                  width: box.width,
+                  top: 4 + (line[event.id] ?? 0) * (barHeight + 2),
+                  height: barHeight,
+                  backgroundColor: event.color,
+                  color: textOn(event.color),
+                  fontSize: barHeight >= 18 ? 11 : 10,
+                }}
+                onClick={(click) => {
+                  click.stopPropagation();
+                  onEdit(event);
+                }}
+              >
+                {/* On a crowded lane the bars are too thin for text; the tooltip names them. */}
+                {barHeight >= 14 && (
+                  <span className="min-w-0 flex-1 truncate text-center">{event.name}</span>
+                )}
+                {/* The two ends are grips: drag one to change the first or the last day. */}
+                <span
+                  role="presentation"
+                  className="absolute inset-y-0 left-0 cursor-ew-resize touch-none hover:bg-black/20"
+                  style={{ width: gripWidth(box.width) }}
+                  {...gripHandlers(event, 'start')}
+                />
+                <span
+                  role="presentation"
+                  className="absolute inset-y-0 right-0 cursor-ew-resize touch-none hover:bg-black/20"
+                  style={{ width: gripWidth(box.width) }}
+                  {...gripHandlers(event, 'end')}
+                />
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The "Events" row in the task list on the left: its name, and a button to add an event. */
+export function EventsLaneLabel({ count, onAdd }: { count: number; onAdd: () => void }) {
+  return (
+    <div className="flex h-full items-center gap-2 px-3">
+      <span className="text-body font-semibold text-ink">Events</span>
+      {count > 0 && <span className="badge tabular-nums badge-sm badge-neutral">{count}</span>}
+      <Tooltip content="Add an event" side="right">
+        <button
+          type="button"
+          aria-label="Add an event"
+          className="ml-auto btn btn-sm btn-ghost btn-icon"
+          onClick={onAdd}
+        >
+          <PlusIcon />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}

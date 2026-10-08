@@ -36,6 +36,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The events of a project, earliest first. */
+    get: operations['Events_findByProject'];
+    put?: never;
+    post: operations['Events_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/events/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['Events_remove'];
+    options?: never;
+    head?: never;
+    /** Change any of name, color and dates. */
+    patch: operations['Events_update'];
+    trace?: never;
+  };
   '/projects': {
     parameters: {
       query?: never;
@@ -218,21 +252,6 @@ export interface components {
       /** @description Server time (ISO 8601). */
       timestamp: string;
     };
-    CreateProjectDto: {
-      name: string;
-      description?: string;
-    };
-    Project: {
-      id: string;
-      name: string;
-      description?: string;
-      archived: boolean;
-      tasks: components['schemas']['Task'][];
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
     Task: {
       id: string;
       name: string;
@@ -255,6 +274,56 @@ export interface components {
       parent: components['schemas']['Task'] | null;
       project: components['schemas']['Project'];
       children: components['schemas']['Task'][];
+    };
+    Project: {
+      id: string;
+      name: string;
+      description?: string;
+      archived: boolean;
+      tasks: components['schemas']['Task'][];
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    ProjectEvent: {
+      id: string;
+      name: string;
+      color: string;
+      /** @description First day of the event. */
+      startDate: string;
+      /** @description Last day of the event (included). */
+      endDate: string;
+      projectId: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      project: components['schemas']['Project'];
+    };
+    CreateEventDto: {
+      name: string;
+      /** @description A hex color such as "#e5484d". */
+      color: string;
+      /** @description "YYYY-MM-DD": the first day. */
+      startDate: string;
+      /** @description "YYYY-MM-DD": the last day. Must not be before startDate. */
+      endDate: string;
+      /** Format: uuid */
+      projectId: string;
+    };
+    UpdateEventDto: {
+      name?: string;
+      /** @description A hex color such as "#e5484d". */
+      color?: string;
+      /** @description "YYYY-MM-DD": the first day. */
+      startDate?: string;
+      /** @description "YYYY-MM-DD": the last day. Must not be before startDate. */
+      endDate?: string;
+    };
+    CreateProjectDto: {
+      name: string;
+      description?: string;
     };
     UpdateProjectDto: {
       name?: string;
@@ -416,6 +485,94 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HealthResponseDto'];
+        };
+      };
+    };
+  };
+  Events_findByProject: {
+    parameters: {
+      query: {
+        projectId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectEvent'][];
+        };
+      };
+    };
+  };
+  Events_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateEventDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectEvent'];
+        };
+      };
+    };
+  };
+  Events_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  Events_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateEventDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectEvent'];
         };
       };
     };

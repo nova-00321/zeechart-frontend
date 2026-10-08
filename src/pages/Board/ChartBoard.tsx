@@ -1,13 +1,23 @@
 import { XGanttReact, type ILink, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
 import '@xpyjs/gantt-react/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Dependency, DependencyType, Task } from '../../api/types';
-import { useAppStore } from '../../store/app-store';
+import type { Dependency, DependencyType, ProjectEvent, Task } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
+import { useAppStore } from '../../store/app-store';
 import Tooltip from '../../components/ui/Tooltip';
 import { toast } from '../../store/toast-store';
 import { ExitFullscreenIcon, FullscreenIcon } from '../TokenSample/icons';
-import { buildChartData, endMarker, fillerRows, isFiller, type ChartItem } from './chart-data';
+import { setTableCollapsed } from './chart-axis';
+import {
+  buildChartData,
+  endMarker,
+  EVENTS_LANE_ID,
+  eventsLaneRow,
+  fillerRows,
+  isEventsLane,
+  isFiller,
+  type ChartItem,
+} from './chart-data';
 import { createCellHost } from './chart-cell-host';
 import {
   axisDateOf,
@@ -36,17 +46,24 @@ import {
 } from './chart-konva';
 import { useChartColors, withAlpha } from './chart-colors';
 import ChartControlBar from './ChartControlBar';
+import { EventBands, EventsLaneLabel, EventStrip, type EventDraft } from './EventLayer';
+import { useEventLayout } from './event-layout';
+import EventModal from './EventModal';
 import ChartTooltip, { type ChartHover } from './ChartTooltip';
 import { isLinkBroken } from './dependency-format';
 import EditTaskModal from './EditTaskModal';
 import LinkControl from './LinkControl';
 import LinkNotice, { type LinkNoticeState } from './LinkNotice';
 import TaskRow from './TaskRow';
+import { PHONE_QUERY, useMediaQuery } from './use-media-query';
 
 // Row height of the chart. A row of the left table and its bar share it, so they always line up.
 const ROW_HEIGHT = 44;
 const HEADER_HEIGHT = 48;
 const TABLE_WIDTH = 380;
+
+/** How much of the chart's width the task list takes: none on a phone, where it is hidden. */
+const tableWidth = () => (window.matchMedia(PHONE_QUERY).matches ? 0 : TABLE_WIDTH);
 
 const noop = () => undefined;
 
@@ -98,7 +115,30 @@ export default function ChartBoard({
   // the days it covers when the user has chosen them.
   const zoom = useAppStore((state) => state.zoom);
   const visibleRange = useAppStore((state) => state.visibleRange);
-  const range = useMemo(() => effectiveRange(tasks, visibleRange), [tasks, visibleRange]);
+  // The project's events: a lane of bars on the first row, and a tint down the chart.
+  const storeEvents = useAppStore((state) => state.events);
+  const range = useMemo(
+    () => effectiveRange(tasks, visibleRange, storeEvents),
+    [tasks, visibleRange, storeEvents],
+  );
+  // While an edge of an event is dragged, the event has the dates under the pointer. Only what is
+  // drawn follows it; the chart's own range (above) waits for the saved dates.
+  const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
+  const events = useMemo(
+    () =>
+      eventDraft
+        ? storeEvents.map((event) =>
+            event.id === eventDraft.id
+              ? { ...event, startDate: eventDraft.startDate, endDate: eventDraft.endDate }
+              : event,
+          )
+        : storeEvents,
+    [storeEvents, eventDraft],
+  );
+  // The event being edited (or the day a new one starts on); null while the dialog is closed.
+  const [eventDialog, setEventDialog] = useState<{ event?: ProjectEvent; start?: string } | null>(
+    null,
+  );
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = tasks.find((task) => task.id === editingId);
 
@@ -113,17 +153,28 @@ export default function ChartBoard({
     if (!frame) return;
     const measure = () => {
       setFitRows(Math.ceil((frame.clientHeight - HEADER_HEIGHT) / ROW_HEIGHT));
-      setTimelineWidth(frame.clientWidth - TABLE_WIDTH);
+      setTimelineWidth(frame.clientWidth - tableWidth());
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
-    return () => observer.disconnect();
+    // Going to or from a phone width hides or shows the list, and the frame itself may not resize.
+    const phone = window.matchMedia(PHONE_QUERY);
+    phone.addEventListener('change', measure);
+    return () => {
+      observer.disconnect();
+      phone.removeEventListener('change', measure);
+    };
   }, []);
   // How the timeline counts (days, weeks, months) and how wide a day is, from the zoom.
   const scale = useMemo(() => scaleFor(zoom, timelineWidth), [zoom, timelineWidth]);
   const data = useMemo(
-    () => [...taskRows, ...fillerRows(fitRows - tasks.length - 1), endMarker(range.endTime)],
+    () => [
+      eventsLaneRow(),
+      ...taskRows,
+      ...fillerRows(fitRows - tasks.length - 2),
+      endMarker(range.endTime),
+    ],
     [taskRows, fitRows, tasks.length, range.endTime],
   );
 
@@ -139,6 +190,7 @@ export default function ChartBoard({
         collect(item.children);
       });
     collect(taskRows);
+    ids.add(EVENTS_LANE_ID);
     cells.retain(ids);
   }, [cells, taskRows]);
   useEffect(() => () => cells.destroy(), [cells]);
@@ -189,7 +241,7 @@ export default function ChartBoard({
   }, [expanded]);
 
   // --- Zoom, range, today and panning ---------------------------------------------------------
-  const viewportWidth = useCallback(() => (frameRef.current?.clientWidth ?? 0) - TABLE_WIDTH, []);
+  const viewportWidth = useCallback(() => (frameRef.current?.clientWidth ?? 0) - tableWidth(), []);
   const instanceOf = useCallback(() => ganttRef.current?.getInstance() ?? undefined, []);
 
   // Zooming keeps the day in the middle of the view in the middle. It is read the moment the zoom
@@ -298,6 +350,28 @@ export default function ChartBoard({
     },
     [instanceOf],
   );
+
+  // --- Events -----------------------------------------------------------------------------------
+  // Follow the project picker: load that project's events, or forget them when none is selected.
+  useEffect(() => {
+    if (tasksProp) return;
+    const { fetchEvents, clearEvents } = useAppStore.getState();
+    if (selectedProjectId) void fetchEvents(selectedProjectId);
+    else clearEvents();
+  }, [selectedProjectId, tasksProp]);
+  const eventLayout = useEventLayout(frameRef, instanceOf, events);
+  const addEvent = useCallback((day: string) => {
+    if (useAppStore.getState().selectedProjectId) setEventDialog({ start: day });
+  }, []);
+  const eventsCount = storeEvents.length;
+  // The drag of an event's edge ended on new dates: save them, then drop the draft (the saved
+  // event is in the store by then, so the bar does not jump back for a moment).
+  const commitEventDates = useCallback(async (draft: EventDraft) => {
+    await useAppStore
+      .getState()
+      .updateEvent(draft.id, { startDate: draft.startDate, endDate: draft.endDate });
+    setEventDraft(null);
+  }, []);
 
   // --- Bar interactions -----------------------------------------------------------------------
   // The chart moves and resizes bars itself (snapping to whole days, never past the other end,
@@ -552,7 +626,11 @@ export default function ChartBoard({
     linkLags.clear();
     for (const link of dependencies) if (link.lagDays) linkLags.set(link.id, link.lagDays);
     barLabels.names.clear();
-    for (const task of tasks) barLabels.names.set(task.id, task.name);
+    barLabels.colors.clear();
+    for (const task of tasks) {
+      barLabels.names.set(task.id, task.name);
+      barLabels.colors.set(task.id, task.color);
+    }
     barLabels.ink = colors.ink;
     barLabels.halo = colors.card;
     repaint();
@@ -606,7 +684,16 @@ export default function ChartBoard({
             width: TABLE_WIDTH,
             headerAlign: 'left',
             render: (row) => {
-              // An empty row only carries the grid: nothing to show in the list.
+              // The Events row says what it is; any other empty row only carries the grid.
+              if (isEventsLane(row.data)) {
+                return cells.mount(
+                  EVENTS_LANE_ID,
+                  <EventsLaneLabel
+                    count={eventsCount}
+                    onAdd={() => addEvent(toIsoDate(new Date()))}
+                  />,
+                );
+              }
               if (isFiller(row.data)) return document.createElement('div');
               const item = row.data as ChartItem;
               return cells.mount(
@@ -703,7 +790,7 @@ export default function ChartBoard({
       drag: { enabled: false },
       expand: { show: true, enabled: true },
     }),
-    [data, scale, colors, cells, range, links],
+    [data, scale, colors, cells, range, links, eventsCount, addEvent],
   );
 
   // The chart creates the "today" marker (and its endless bobbing) when it first draws, and again
@@ -715,6 +802,14 @@ export default function ChartBoard({
     }, 200);
     return () => clearInterval(timer);
   }, [options, instanceOf]);
+
+  // On a phone the chart's task list is hidden, so the timeline has the whole width. The chart has
+  // its own collapsed state for the list (what its arrow button toggles): set it to match the
+  // screen after every change of options too, in case the chart starts afresh with the list open.
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  useEffect(() => {
+    setTableCollapsed(instanceOf(), isPhone);
+  }, [isPhone, options, instanceOf]);
 
   const empty = taskRows.length === 0;
   const message = !(tasksProp || selectedProjectId)
@@ -738,7 +833,8 @@ export default function ChartBoard({
       <div
         ref={frameRef}
         aria-label="Timeline"
-        className="relative min-h-72 flex-1"
+        // The divider with the list's collapse arrow has nothing to divide on a phone.
+        className="relative min-h-72 flex-1 max-md:[&_.x-gantt-middle-resize-line]:hidden"
         onMouseDownCapture={rememberPress}
         onMouseMoveCapture={holdBadgePriority}
         onClickCapture={(event) => clickBadge(event, 'click')}
@@ -746,6 +842,7 @@ export default function ChartBoard({
         onMouseLeave={clearBadgeHover}
         onClick={clearOnEmptyClick}
       >
+        <EventBands layout={eventLayout} events={events} headerHeight={HEADER_HEIGHT} />
         <XGanttReact
           ref={ganttRef}
           options={options}
@@ -761,6 +858,17 @@ export default function ChartBoard({
           onSelectLink={onSelectLink}
           onContextMenuLink={onContextMenuLink}
           onError={onChartError}
+        />
+        <EventStrip
+          layout={eventLayout}
+          events={events}
+          headerHeight={HEADER_HEIGHT}
+          rowHeight={ROW_HEIGHT}
+          instanceOf={instanceOf}
+          onCreate={addEvent}
+          onEdit={(event) => setEventDialog({ event })}
+          onDraft={setEventDraft}
+          onCommit={(draft) => void commitEventDates(draft)}
         />
         {empty && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 px-4 text-center">
@@ -812,6 +920,14 @@ export default function ChartBoard({
       )}
       {linkNotice && <LinkNotice notice={linkNotice} onClose={() => setLinkNotice(null)} />}
 
+      {eventDialog && (
+        <EventModal
+          key={eventDialog.event?.id ?? `new-${eventDialog.start}`}
+          event={eventDialog.event}
+          start={eventDialog.start}
+          onClose={() => setEventDialog(null)}
+        />
+      )}
       {editing && (
         <EditTaskModal key={editing.id} task={editing} onClose={() => setEditingId(null)} />
       )}

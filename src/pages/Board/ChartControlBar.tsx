@@ -132,7 +132,11 @@ export default function ChartControlBar({ onJumpToToday, granularity }: ChartCon
   // The range the chart shows now, and the one being edited in the picker. Apply is available once
   // they differ. An edit belongs to the range it started from: when the chart's range changes by
   // itself (fit, jump to today, another project) the picker shows the new one.
-  const applied = useMemo(() => effectiveRange(tasks, visibleRange), [tasks, visibleRange]);
+  const events = useAppStore((state) => state.events);
+  const applied = useMemo(
+    () => effectiveRange(tasks, visibleRange, events),
+    [tasks, visibleRange, events],
+  );
   const appliedKey = `${applied.startTime}|${applied.endTime}`;
   const appliedRange = useMemo<DateRange>(
     () => ({ from: parseIso(applied.startTime), to: parseIso(applied.endTime) }),

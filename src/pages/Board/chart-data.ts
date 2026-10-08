@@ -54,12 +54,29 @@ export interface FillerItem {
   type: 'task' | 'milestone';
   children: [];
   filler: true;
+  /** The Events row at the top: it has no bar, the events are drawn over it. */
+  lane?: true;
   startTime?: string;
   endTime?: string;
 }
 
 export const isFiller = (row: unknown): row is FillerItem =>
   typeof row === 'object' && row !== null && 'filler' in row;
+
+export const EVENTS_LANE_ID = '__events-lane';
+
+/** The first row of the chart: the lane the project's events are drawn on. It never has a bar. */
+export const eventsLaneRow = (): FillerItem => ({
+  id: EVENTS_LANE_ID,
+  name: '',
+  type: 'task',
+  children: [],
+  filler: true,
+  lane: true,
+});
+
+export const isEventsLane = (row: unknown): boolean =>
+  typeof row === 'object' && row !== null && 'lane' in row;
 
 /**
  * `count` empty rows. The chart only draws its grid (horizontal dividers, vertical day lines,
@@ -99,7 +116,10 @@ const addDays = (date: Date, days: number) =>
  * after today. Without this the chart starts at the first task, and an empty chart, or one whose
  * tasks are all in the past or future, would not show today's line.
  */
-export function chartRange(tasks: readonly Task[], today = new Date()) {
+export function chartRange(
+  tasks: readonly Pick<Task, 'startDate' | 'endDate'>[],
+  today = new Date(),
+) {
   const iso = (date: Date) => toIsoDate(date);
   const todayIso = iso(today);
   // ISO dates compare correctly as plain text.
