@@ -1,5 +1,5 @@
 import AddTaskBoard from './AddTaskBoard';
-import ChartBoardPlaceholder from './ChartBoardPlaceholder';
+import ChartBoard from './ChartBoard';
 import ProjectBoardSection from './ProjectBoardSection';
 import TaskBoard from './TaskBoard';
 
@@ -20,7 +20,7 @@ const Board = () => {
           <AddTaskBoard />
           <TaskBoard />
         </div>
-        <ChartBoardPlaceholder />
+        <ChartBoard />
       </main>
     </div>
   );
