@@ -19,6 +19,7 @@ import {
   scrollToPosition,
   scrollToX,
   scrollTopOf,
+  stopTodayBounce,
   type AxisDate,
 } from './chart-scroll';
 import { effectiveRange, rangeIncluding, scaleFor } from './chart-view';
@@ -704,6 +705,16 @@ export default function ChartBoard({
     }),
     [data, scale, colors, cells, range, links],
   );
+
+  // The chart creates the "today" marker (and its endless bobbing) when it first draws, and again
+  // if it is rebuilt: look for it for a moment after every change of options and stop it.
+  useEffect(() => {
+    let tries = 0;
+    const timer = setInterval(() => {
+      if (stopTodayBounce(instanceOf()) || ++tries > 25) clearInterval(timer);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [options, instanceOf]);
 
   const empty = taskRows.length === 0;
   const message = !(tasksProp || selectedProjectId)

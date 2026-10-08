@@ -61,6 +61,26 @@ export function scrollToX(instance: unknown, x: number): void {
     .scrollTo({ x: Math.max(0, x) }, 'drag');
 }
 
+/**
+ * Stop the bobbing of the little triangle over the "today" line. The chart runs it as an endless
+ * animation, so the whole header is redrawn 60 times a second even when nothing happens: a chart
+ * that is only open used a third of a CPU core. Without it the chart draws only when something
+ * changes. Returns true once the animation is found (and stopped).
+ */
+export function stopTodayBounce(instance: unknown): boolean {
+  const chart = internals(instance)?.renderer?.chart as Record<string, unknown> | undefined;
+  if (!chart) return false;
+  let found = false;
+  for (const part of Object.values(chart)) {
+    const animation = (part as { arrowAnimation?: { stop?: () => void } } | null)?.arrowAnimation;
+    if (animation?.stop) {
+      animation.stop();
+      found = true;
+    }
+  }
+  return found;
+}
+
 /** The day in the middle of the visible part of the timeline. */
 export function dateInCenter(instance: unknown, viewportWidth: number): AxisDate | undefined {
   const context = internals(instance);
