@@ -1,7 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePicker';
+import { toIsoDate } from '../../components/ui/calendar';
 import Tooltip from '../../components/ui/Tooltip';
 import { ZoomSlider } from '../../components/ui/ZoomSlider';
+import { useAppStore } from '../../store/app-store';
+import { DEFAULT_ZOOM } from '../../store/chart-view-slice';
 import {
   ExpandIcon,
   FlagIcon,
@@ -13,10 +16,10 @@ import {
   TodayIcon,
   ZoomInIcon,
 } from '../TokenSample/icons';
+import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './chart-view';
 
-// The toolbar above the chart. This is only the look for now (ticket #22 wires it up): the zoom
-// slider, the date range and the tool switches do not change the chart yet. The slider is the
-// project's ZoomSlider and the range is its DateRangePicker.
+// The toolbar above the chart. Zoom, the date range and "jump to today" work on the chart through
+// the store (see chart-view-slice.ts). The other tool switches are only the look for now.
 
 const DAY_MS = 86_400_000;
 
@@ -32,6 +35,40 @@ function describeSpan(range: DateRange | undefined) {
 
 const sameRange = (a: DateRange | undefined, b: DateRange | undefined) =>
   a?.from?.getTime() === b?.from?.getTime() && a?.to?.getTime() === b?.to?.getTime();
+
+const parseIso = (iso: string) => {
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+// An icon and its name, laid out like the switches beside it, but a plain button: it does
+// something once when pressed.
+function ToolButton({
+  icon,
+  label,
+  tip,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  tip: string;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip content={tip}>
+      <button
+        type="button"
+        aria-label={tip}
+        onClick={onClick}
+        className="flex w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+      >
+        <span className="grid size-7 place-items-center rounded-lg bg-field">{icon}</span>
+        <span className="text-caption leading-none font-medium">{label}</span>
+        <span aria-hidden className="h-1.5 w-6" />
+      </button>
+    </Tooltip>
+  );
+}
 
 // An icon, its name, and a small switch under it; on = green.
 function ToolSwitch({
@@ -72,7 +109,6 @@ function ToolSwitch({
 const TOOLS = [
   { id: 'link', label: 'Link', icon: <LinkIcon />, on: false },
   { id: 'snap', label: 'Snap', icon: <MagnetIcon />, on: false },
-  { id: 'today', label: 'Today', icon: <TodayIcon />, on: true },
   { id: 'events', label: 'Events', icon: <FlagIcon />, on: true },
   { id: 'lock', label: 'Lock', icon: <LockIcon />, on: false },
   { id: 'half', label: 'Half', icon: <RowsIcon />, on: false },
@@ -80,25 +116,36 @@ const TOOLS = [
 ];
 
 interface ChartControlBarProps {
-  /** The first and last day of the range shown. Defaults to a range around today. */
-  start?: Date;
-  end?: Date;
+  /** Scroll the timeline to today (the chart lengthens its range first if today is outside). */
+  onJumpToToday: () => void;
+  /** What the chart counts in at this zoom (it depends on the width of the screen too). */
+  granularity: Granularity;
 }
 
-export default function ChartControlBar({ start, end }: ChartControlBarProps) {
-  const [initial] = useState<DateRange>(() => {
-    const today = new Date();
-    const from = start ?? new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
-    return { from, to: end ?? new Date(from.getFullYear(), from.getMonth(), from.getDate() + 212) };
-  });
-  // The range being edited, and the one last applied. Apply is available once they differ.
-  const [draft, setDraft] = useState<DateRange | undefined>(initial);
-  const [applied, setApplied] = useState<DateRange | undefined>(initial);
-  const [zoom, setZoom] = useState(81);
+export default function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
+  const tasks = useAppStore((state) => state.tasks);
+  const zoom = useAppStore((state) => state.zoom);
+  const setZoom = useAppStore((state) => state.setZoom);
+  const visibleRange = useAppStore((state) => state.visibleRange);
+  const setVisibleRange = useAppStore((state) => state.setVisibleRange);
+
+  // The range the chart shows now, and the one being edited in the picker. Apply is available once
+  // they differ. An edit belongs to the range it started from: when the chart's range changes by
+  // itself (fit, jump to today, another project) the picker shows the new one.
+  const applied = useMemo(() => effectiveRange(tasks, visibleRange), [tasks, visibleRange]);
+  const appliedKey = `${applied.startTime}|${applied.endTime}`;
+  const appliedRange = useMemo<DateRange>(
+    () => ({ from: parseIso(applied.startTime), to: parseIso(applied.endTime) }),
+    [applied],
+  );
+  const [edit, setEdit] = useState<{ range: DateRange | undefined; base: string } | null>(null);
+  const editing = edit !== null && edit.base === appliedKey;
+  const shown = editing ? edit.range : appliedRange;
+  const complete = Boolean(shown?.from && shown.to);
+
   const [on, setOn] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(TOOLS.map((tool) => [tool.id, tool.on])),
   );
-  const complete = Boolean(draft?.from && draft.to);
 
   return (
     <div
@@ -110,22 +157,29 @@ export default function ChartControlBar({ start, end }: ChartControlBarProps) {
         <span className="text-accent-strong">
           <ZoomInIcon />
         </span>
-        <ZoomSlider value={zoom} onChange={setZoom} defaultValue={100} className="pl-1" />
+        <ZoomSlider value={zoom} onChange={setZoom} defaultValue={DEFAULT_ZOOM} className="pl-1" />
+        <span className="w-12 text-caption text-ink-muted" aria-live="polite">
+          {GRANULARITY_LABEL[granularity]}
+        </span>
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <DateRangePicker
-          value={draft}
-          onChange={setDraft}
+          value={shown}
+          onChange={(range) => setEdit({ range, base: appliedKey })}
           className="input-sm"
           fieldClassName="w-auto"
         />
-        <span className="text-caption text-ink-muted">{describeSpan(draft)}</span>
+        <span className="text-caption text-ink-muted">{describeSpan(shown)}</span>
         <button
           type="button"
           className="btn btn-primary btn-sm btn-pill"
-          disabled={!complete || sameRange(draft, applied)}
-          onClick={() => setApplied(draft)}
+          disabled={!complete || !editing || sameRange(shown, appliedRange)}
+          onClick={() => {
+            if (!shown?.from || !shown.to) return;
+            setVisibleRange({ startTime: toIsoDate(shown.from), endTime: toIsoDate(shown.to) });
+            setEdit(null);
+          }}
         >
           Apply
         </button>
@@ -134,6 +188,10 @@ export default function ChartControlBar({ start, end }: ChartControlBarProps) {
             type="button"
             aria-label="Fit the range to the tasks"
             className="btn btn-secondary btn-sm btn-icon"
+            onClick={() => {
+              setVisibleRange(null);
+              setEdit(null);
+            }}
           >
             <ExpandIcon />
           </button>
@@ -141,6 +199,12 @@ export default function ChartControlBar({ start, end }: ChartControlBarProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
+        <ToolButton
+          icon={<TodayIcon />}
+          label="Today"
+          tip="Jump to today"
+          onClick={onJumpToToday}
+        />
         {TOOLS.map((tool) => (
           <ToolSwitch
             key={tool.id}

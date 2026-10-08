@@ -13,11 +13,11 @@ export interface LinkNoticeState {
 }
 
 const WIDTH = 288;
-const SHOW_FOR_MS = 8000;
+const SHOW_FOR_MS = 1500;
 
 // A message placed next to the link that was refused, so it is seen where the user is looking and
-// not in a corner. It stays long enough to read, and goes on Escape, on its close button, or when
-// the next attempt replaces it.
+// not in a corner. It goes by itself after 1.5 seconds, or sooner on Escape, on its close button, or
+// when the next attempt replaces it.
 export default function LinkNotice({
   notice,
   onClose,

@@ -36,7 +36,20 @@ interface SceneCanvas {
 }
 
 /** Badges waiting to be drawn after the whole layer, so that no bar or line ends up over one. */
-const pendingBadges: { points: Points; lag: number; color: string; highlight: boolean }[] = [];
+interface PendingBadge {
+  points: Points;
+  lag: number;
+  color: string;
+  highlight: boolean;
+  /** The chart's group for the link: hovering the badge acts on it as hovering the line would. */
+  group: Konva.Group | null;
+}
+const pendingBadges: PendingBadge[] = [];
+
+/** Where each badge was drawn last (stage pixels), to find the one under the pointer. */
+let drawnBadges: { group: Konva.Group; x: number; y: number; width: number; height: number }[] = [];
+/** The link whose badge the pointer is over. */
+let hoveredLink: Konva.Group | null = null;
 
 /**
  * Konva's own functions, kept on the window the first time this file loads. Under hot reload this
@@ -114,9 +127,9 @@ function pointAlong(points: Points, distance: number): { x: number; y: number } 
  */
 function drawBadge(
   ctx: CanvasRenderingContext2D,
-  badge: { points: Points; lag: number; color: string; highlight: boolean },
+  badge: PendingBadge,
   slot: number,
-) {
+): { x: number; y: number; width: number; height: number } {
   const text = `${badge.lag > 0 ? '+' : '−'}${Math.abs(badge.lag)}d`;
   ctx.save();
   ctx.font = '600 11px system-ui, sans-serif';
@@ -138,6 +151,7 @@ function drawBadge(
   ctx.textBaseline = 'middle';
   ctx.fillText(text, spot.x, spot.y + 0.5);
   ctx.restore();
+  return { x: spot.x - width / 2, y: spot.y - height / 2, width, height };
 }
 
 /**
@@ -211,6 +225,7 @@ function patchLinks() {
           absolute.push(point.x, point.y);
         }
         pendingBadges.push({
+          group: this.getParent() as Konva.Group | null,
           points: absolute,
           lag,
           color: typeof stroke === 'string' ? stroke : '#64748b',
@@ -303,6 +318,7 @@ function syncLabels(layer: Konva.Layer) {
 
 /** Draw the lag badges over everything the layer has drawn (bars, labels, other lines). */
 function flushBadges(layer: Konva.Layer, can: SceneCanvas | undefined) {
+  drawnBadges = [];
   if (pendingBadges.length === 0) return;
   const canvas = can ?? layer.getCanvas();
   const context = canvas.getContext()._context;
@@ -315,7 +331,8 @@ function flushBadges(layer: Konva.Layer, can: SceneCanvas | undefined) {
     const key = `${Math.round(badge.points[0]!)},${Math.round(badge.points[1]!)}`;
     const slot = taken.get(key) ?? 0;
     taken.set(key, slot + 1);
-    drawBadge(context, badge, slot);
+    const box = drawBadge(context, badge, slot);
+    if (badge.group) drawnBadges.push({ group: badge.group, ...box });
   }
   context.restore();
 }
@@ -341,6 +358,69 @@ function patchLabels() {
     flushBadges(this, args[0] as SceneCanvas | undefined);
     return result;
   };
+}
+
+/** The link group of the badge drawn under this pointer position (the last drawn is on top). */
+function badgeAt(point: { clientX: number; clientY: number }): Konva.Group | null {
+  for (let i = drawnBadges.length - 1; i >= 0; i--) {
+    const badge = drawnBadges[i]!;
+    const box = badge.group.getStage()?.container().getBoundingClientRect();
+    if (!box) continue;
+    const x = point.clientX - box.left;
+    const y = point.clientY - box.top;
+    if (x >= badge.x && x <= badge.x + badge.width && y >= badge.y && y <= badge.y + badge.height) {
+      return badge.group;
+    }
+  }
+  return null;
+}
+
+/** Whether the pointer is over a lag badge. */
+export const isOverBadge = (point: { clientX: number; clientY: number }) => badgeAt(point) !== null;
+
+/**
+ * Hovering a lag badge highlights its link, the same way hovering the line does. The badges are
+ * drawn on the canvas, not nodes of their own, so the pointer is matched against where they were
+ * drawn and the chart's own hover handlers of the link are triggered for it.
+ *
+ * A badge has priority over whatever is under it. Returns true while the pointer is over one; the
+ * caller then keeps the event from the chart, so a line that runs under the badge is not hovered
+ * (and, when the pointer first reaches the badge, the chart is told the pointer left that line).
+ */
+export function updateBadgeHover(event: {
+  clientX: number;
+  clientY: number;
+  buttons: number;
+}): boolean {
+  // While a button is down a bar is being dragged or a link made: no badge hover then.
+  const over = event.buttons === 0 ? badgeAt(event) : null;
+  if (over !== hoveredLink) {
+    const left = hoveredLink;
+    hoveredLink = over;
+    if (over) {
+      // The line under the badge may be hovered already: tell the chart the pointer left it.
+      over.getStage()?.content.dispatchEvent(new MouseEvent('mouseleave'));
+    }
+    left?.fire('mouseout', { target: left });
+    over?.fire('mouseover', { target: over });
+  }
+  return over !== null;
+}
+
+/** Let go of a hovered badge (the pointer left the chart). */
+export function clearBadgeHover() {
+  updateBadgeHover({ clientX: -1, clientY: -1, buttons: 1 });
+}
+
+/**
+ * A click or right-click on a badge is a click on its link: select it, or open its menu, as
+ * clicking the line would. Returns false when the pointer is not on a badge.
+ */
+export function actOnBadge(event: MouseEvent, type: 'click' | 'contextmenu'): boolean {
+  const group = badgeAt(event);
+  if (!group) return false;
+  group.fire(type, { target: group, evt: event }, true);
+  return true;
 }
 
 /** Hook Konva. Safe to call again, and under hot reload: it wraps the saved originals each time. */
