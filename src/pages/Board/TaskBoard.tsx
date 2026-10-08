@@ -43,12 +43,8 @@ export default function TaskBoard() {
   const status = useAppStore((state) => state.tasksStatus);
   const busy = useAppStore((state) => state.tasksBusy);
 
-  // Checked task ids, remembered with the project they belong to so that picking another
-  // project drops them without an effect.
-  const [checked, setChecked] = useState<{ projectId: string | null; ids: ReadonlySet<string> }>({
-    projectId: null,
-    ids: NO_SELECTION,
-  });
+  // The checked tasks live in the store, because a bar clicked on the chart checks its task here.
+  const checkedInStore = useAppStore((state) => state.checkedTaskIds);
   // Ids waiting for the delete confirmation; null when the dialog is closed.
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,16 +62,14 @@ export default function TaskBoard() {
   }, [selectedProjectId]);
 
   const tree = useMemo(() => buildTaskTree(tasks), [tasks]);
+  // Only tasks that still exist count (one may have been deleted since it was checked).
   const checkedIds = useMemo(
-    () =>
-      checked.projectId === selectedProjectId
-        ? tasks.filter((task) => checked.ids.has(task.id)).map((task) => task.id)
-        : [],
-    [checked, selectedProjectId, tasks],
+    () => tasks.filter((task) => checkedInStore.includes(task.id)).map((task) => task.id),
+    [checkedInStore, tasks],
   );
   const editing = tasks.find((task) => task.id === editingId);
 
-  const select = (ids: string[]) => setChecked({ projectId: selectedProjectId, ids: new Set(ids) });
+  const select = (ids: string[]) => useAppStore.getState().setCheckedTaskIds(ids);
   const toggleChecked = (id: string) =>
     select(checkedIds.includes(id) ? checkedIds.filter((x) => x !== id) : [...checkedIds, id]);
   const toggleCollapsed = (id: string) =>
