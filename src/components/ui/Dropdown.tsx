@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 /*
  * Dropdown menu. Radix handles focus, arrow keys, typeahead, Esc, outside
- * click and ARIA; styles come from src/styles/overlays.css.
+ * click and ARIA; styles come from src/theme/overlays.css.
  *
  *   <Dropdown trigger={<button className="btn btn-secondary">Export</button>}>
  *     <Dropdown.Label>Format</Dropdown.Label>

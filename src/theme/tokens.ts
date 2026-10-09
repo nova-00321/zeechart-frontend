@@ -1,5 +1,5 @@
 // Registry of color tokens, for the token reference page (/token-sample).
-// Keep in sync with src/styles/theme.css: the page flags any token whose CSS
+// Keep in sync with src/theme/theme.css: the page flags any token whose CSS
 // variable resolves empty as "missing".
 
 export interface ColorToken {

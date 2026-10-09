@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 /*
  * Tooltip: a short text label shown on hover and keyboard focus. Radix wires
  * aria-describedby, Esc to dismiss, and keeps it open while the pointer moves
- * onto it. Styles come from src/styles/overlays.css.
+ * onto it. Styles come from src/theme/overlays.css.
  *
  *   <Tooltip content="Delete task">
  *     <button className="btn btn-ghost btn-icon" aria-label="Delete task"><TrashIcon /></button>

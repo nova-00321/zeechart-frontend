@@ -7,7 +7,7 @@ export const api = createClient<paths>({
 
 /**
  * This tab's id, sent on every request (X-Client-Id) and on the live connection: the server does
- * not send a tab's own changes back to it (see store/live-sync.ts, backend docs/realtime.md).
+ * not send a tab's own changes back to it (see features/live-sync/live-sync.ts, backend docs/realtime.md).
  */
 export const CLIENT_ID = crypto.randomUUID();
 
