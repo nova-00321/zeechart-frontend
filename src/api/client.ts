@@ -4,3 +4,50 @@ import type { paths } from './schema';
 export const api = createClient<paths>({
   baseUrl: import.meta.env.VITE_API_BASE_URL,
 });
+
+/**
+ * This tab's id, sent on every request (X-Client-Id) and on the live connection: the server does
+ * not send a tab's own changes back to it (see store/live-sync.ts, backend docs/realtime.md).
+ */
+export const CLIENT_ID = crypto.randomUUID();
+
+// The saves (any request but a GET) this tab has started, and how many are still on their way.
+// A reload that began before a save, or while one is out, may answer with what was there before
+// it, and must not overwrite what the save is putting in place (see refreshTasks, live-sync).
+let writesStarted = 0;
+let writesInFlight = 0;
+const writes = new WeakSet<Request>();
+const writeDone = new Set<() => void>();
+
+/** How many saves this tab has started so far (only ever goes up). */
+export const savesStarted = () => writesStarted;
+/** Whether a save of this tab is still waiting for its answer. */
+export const savesInFlight = () => writesInFlight > 0;
+/** Called each time a save has its answer (or failed). Returns the function that stops it. */
+export const onSaveDone = (listener: () => void) => {
+  writeDone.add(listener);
+  return () => writeDone.delete(listener);
+};
+
+const finished = (request: Request) => {
+  if (!writes.delete(request)) return;
+  writesInFlight--;
+  writeDone.forEach((listener) => listener());
+};
+
+api.use({
+  onRequest({ request }) {
+    request.headers.set('X-Client-Id', CLIENT_ID);
+    if (request.method !== 'GET') {
+      writes.add(request);
+      writesStarted++;
+      writesInFlight++;
+    }
+  },
+  onResponse({ request }) {
+    finished(request);
+  },
+  onError({ request }) {
+    finished(request);
+  },
+});

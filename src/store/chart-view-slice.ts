@@ -25,12 +25,25 @@ export interface ChartViewSlice {
   chartLocked: boolean;
   /** The toolbar's Half switch: rows half as tall, so twice as many tasks fit. */
   halfRows: boolean;
+  /**
+   * The toolbar's Share switch: on, this tab shows others' changes as they happen (live-sync.ts).
+   * Off, it disconnects and stays as it is until switched on again, then catches up once. Others
+   * still see this tab's saves either way.
+   */
+  liveSharing: boolean;
+  /**
+   * Who has the selected project open right now (live-sync.ts): their tabs' client ids, in the
+   * order they came, this tab included. Empty while not sharing or not connected.
+   */
+  liveMembers: string[];
   setZoom: (zoom: number) => void;
   setVisibleRange: (range: DateSpan | null) => void;
   setShowEvents: (show: boolean) => void;
   setSnapEnabled: (snap: boolean) => void;
   setChartLocked: (locked: boolean) => void;
   setHalfRows: (half: boolean) => void;
+  setLiveSharing: (on: boolean) => void;
+  setLiveMembers: (members: string[]) => void;
 }
 
 // The view lives in the store, not in the chart's own state, so the toolbar and the chart share it
@@ -42,10 +55,14 @@ export const createChartViewSlice: StateCreator<ChartViewSlice> = (set) => ({
   snapEnabled: true,
   chartLocked: false,
   halfRows: false,
+  liveSharing: true,
+  liveMembers: [],
   setZoom: (zoom) => set({ zoom: Math.min(100, Math.max(0, zoom)) }),
   setVisibleRange: (visibleRange) => set({ visibleRange }),
   setShowEvents: (showEvents) => set({ showEvents }),
   setSnapEnabled: (snapEnabled) => set({ snapEnabled }),
   setChartLocked: (chartLocked) => set({ chartLocked }),
   setHalfRows: (halfRows) => set({ halfRows }),
+  setLiveSharing: (liveSharing) => set({ liveSharing }),
+  setLiveMembers: (liveMembers) => set({ liveMembers }),
 });

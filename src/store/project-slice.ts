@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { savesInFlight, savesStarted } from '../api/client';
 import { ApiError } from '../api/errors';
 import * as projectsApi from '../api/projects';
 import type { Project } from '../api/types';
@@ -14,6 +15,12 @@ export interface ProjectSlice {
   archiving: boolean;
   deleting: boolean;
   fetchProjects: () => Promise<void>;
+  /**
+   * Load the list again, quietly (no loading state): another tab renamed, archived or deleted a
+   * project (see live-sync). A selected project that is gone is unselected. Resolves false when the
+   * answer was dropped because a save of this tab was out or began while it loaded.
+   */
+  refreshProjects: () => Promise<boolean>;
   createProject: (name: string) => Promise<boolean>;
   selectProject: (id: string | null) => void;
   archiveProject: (id: string) => Promise<boolean>;
@@ -87,6 +94,25 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
           description: messageOf(error, 'Something went wrong. Try again.'),
           action: { label: 'Retry', onClick: () => void get().fetchProjects() },
         });
+      }
+    },
+
+    refreshProjects: async () => {
+      if (savesInFlight()) return false;
+      const savesAtStart = savesStarted();
+      try {
+        const projects = await projectsApi.listProjects();
+        if (savesStarted() !== savesAtStart) return false;
+        set((state) => ({
+          projects,
+          selectedProjectId: projects.some((project) => project.id === state.selectedProjectId)
+            ? state.selectedProjectId
+            : null,
+        }));
+        return true;
+      } catch (error) {
+        console.error(error);
+        return false;
       }
     },
 

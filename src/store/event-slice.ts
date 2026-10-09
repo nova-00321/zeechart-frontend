@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { savesInFlight, savesStarted } from '../api/client';
 import * as eventsApi from '../api/events';
 import { ApiError } from '../api/errors';
 import type { CreateEventDto, ProjectEvent, UpdateEventDto } from '../api/types';
@@ -10,6 +11,12 @@ export interface EventSlice {
   /** Which project `events` belongs to; null when no project is selected. */
   eventsProjectId: string | null;
   fetchEvents: (projectId: string) => Promise<void>;
+  /**
+   * Load the shown project's events again, quietly (another tab changed them, see live-sync).
+   * Resolves false when the answer was dropped because a save of this tab was out or began while
+   * it loaded (it could be older than that save); the caller may try again later.
+   */
+  refreshEvents: () => Promise<boolean>;
   /** Forget the events, for when no project is selected. */
   clearEvents: () => void;
   /** Each of these resolves true when it worked; a failure is reported with a toast. */
@@ -55,6 +62,23 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
           },
         },
       });
+    }
+  },
+
+  refreshEvents: async () => {
+    const projectId = get().eventsProjectId;
+    if (!projectId) return true;
+    if (savesInFlight()) return false;
+    const savesAtStart = savesStarted();
+    try {
+      const events = await eventsApi.listEvents(projectId);
+      if (get().eventsProjectId !== projectId) return true;
+      if (savesStarted() !== savesAtStart) return false;
+      set({ events });
+      return true;
+    } catch (error) {
+      console.error(error);
+      return false;
     }
   },
 

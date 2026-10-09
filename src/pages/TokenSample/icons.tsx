@@ -101,6 +101,39 @@ export const LinkIcon = () => (
   </svg>
 );
 
+/** Light theme. */
+export const SunIcon = () => (
+  <svg {...base}>
+    <circle cx="8" cy="8" r="2.75" />
+    <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05" />
+  </svg>
+);
+
+/** Dark theme. */
+export const MoonIcon = () => (
+  <svg {...base}>
+    <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />
+  </svg>
+);
+
+/** The system's theme (a screen). */
+export const MonitorIcon = () => (
+  <svg {...base}>
+    <rect x="2" y="2.75" width="12" height="8.5" rx="1.25" />
+    <path d="M6 14h4M8 11.25V14" />
+  </svg>
+);
+
+/** Three linked nodes: sharing (the chart's live updates). */
+export const ShareIcon = () => (
+  <svg {...base}>
+    <circle cx="11.5" cy="4" r="1.75" />
+    <circle cx="4.5" cy="8" r="1.75" />
+    <circle cx="11.5" cy="12" r="1.75" />
+    <path d="M6 7.1l4-2.2M6 8.9l4 2.2" />
+  </svg>
+);
+
 export const MagnetIcon = () => (
   <svg {...base}>
     <path d="M3 3v5a5 5 0 0 0 10 0V3H10v5a2 2 0 0 1-4 0V3zM3 5.5h3M10 5.5h3" />

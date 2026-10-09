@@ -1181,6 +1181,9 @@ export default function ChartBoard({
         targetOpacity: 1,
       },
       expand: { show: true, enabled: true },
+      // The button on the divider that folds the task list: the card's color, so it follows the
+      // theme (the library's default is white, also in dark mode). Its arrow: styles/chart.css.
+      collapse: { show: true, backgroundColor: colors.card },
     }),
     [
       data,

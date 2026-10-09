@@ -67,3 +67,14 @@
 [data-rows='half'] .x-gantt-table-cell {
   --x-gantt-cell-padding: 1px 8px;
 }
+
+/* The arrow of the list's fold button (drawn in currentColor), readable in both themes; its
+   background follows the theme through the chart's `collapse` option. */
+.x-gantt-collapse-button {
+  color: var(--color-ink-muted);
+  border: 1px solid var(--color-line-strong);
+  border-left: 0;
+}
+.x-gantt-collapse-button:hover {
+  color: var(--color-ink);
+}

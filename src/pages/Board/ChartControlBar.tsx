@@ -11,14 +11,17 @@ import {
   LockIcon,
   MagnetIcon,
   RowsIcon,
+  ShareIcon,
   TodayIcon,
   ZoomInIcon,
 } from '../TokenSample/icons';
 import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './chart-view';
+import LiveMembers from './LiveMembers';
 
 // The toolbar above the chart. Zoom, the date range and "jump to today" work on the chart through
 // the store (see chart-view-slice.ts), and so do the switches: Snap, Events, Lock (nothing in the
-// chart can be changed) and Half (rows half as tall).
+// chart can be changed) and Half (rows half as tall). Share, on the left, turns this tab's live
+// updates on and off (store/live-sync.ts).
 
 const DAY_MS = 86_400_000;
 
@@ -135,6 +138,8 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const chartLocked = useAppStore((state) => state.chartLocked);
   const setChartLocked = useAppStore((state) => state.setChartLocked);
   const halfRows = useAppStore((state) => state.halfRows);
+  const liveSharing = useAppStore((state) => state.liveSharing);
+  const setLiveSharing = useAppStore((state) => state.setLiveSharing);
   const setHalfRows = useAppStore((state) => state.setHalfRows);
   const switches: Record<ToolId, { checked: boolean; set: (checked: boolean) => void }> = {
     snap: { checked: snapEnabled, set: setSnapEnabled },
@@ -165,69 +170,95 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
     <div
       role="toolbar"
       aria-label="Chart controls"
-      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-line px-card-x py-2"
+      className="flex items-center gap-x-4 border-b border-line px-card-x py-2"
     >
-      <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
-        <span className="text-accent-strong">
-          <ZoomInIcon />
+      {/* On the left, by itself: whether this tab shows others' changes as they happen. */}
+      <Tooltip
+        content={
+          liveSharing
+            ? "Sharing: others' changes appear as they happen"
+            : "Not sharing: others' changes don't appear until you turn this on"
+        }
+      >
+        <span className="shrink-0">
+          <ToolSwitch
+            icon={<ShareIcon />}
+            label="Share"
+            checked={liveSharing}
+            onChange={setLiveSharing}
+          />
         </span>
-        <ZoomSlider value={zoom} onChange={setZoom} defaultValue={DEFAULT_ZOOM} className="pl-1" />
-        <span className="w-12 text-caption text-ink-muted" aria-live="polite">
-          {GRANULARITY_LABEL[granularity]}
-        </span>
-      </div>
+      </Tooltip>
+      {/* Who has the project open right now (while sharing). */}
+      <LiveMembers />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
+          <span className="text-accent-strong">
+            <ZoomInIcon />
+          </span>
+          <ZoomSlider
+            value={zoom}
+            onChange={setZoom}
+            defaultValue={DEFAULT_ZOOM}
+            className="pl-1"
+          />
+          <span className="w-12 text-caption text-ink-muted" aria-live="polite">
+            {GRANULARITY_LABEL[granularity]}
+          </span>
+        </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <DateRangePicker
-          value={shown}
-          onChange={(range) => setEdit({ range, base: appliedKey })}
-          className="input-sm"
-          fieldClassName="w-auto"
-        />
-        <span className="text-caption text-ink-muted">{describeSpan(shown)}</span>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm btn-pill"
-          disabled={!complete || !editing || sameRange(shown, appliedRange)}
-          onClick={() => {
-            if (!shown?.from || !shown.to) return;
-            setVisibleRange({ startTime: toIsoDate(shown.from), endTime: toIsoDate(shown.to) });
-            setEdit(null);
-          }}
-        >
-          Apply
-        </button>
-        <Tooltip content="Fit to the tasks">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <DateRangePicker
+            value={shown}
+            onChange={(range) => setEdit({ range, base: appliedKey })}
+            className="input-sm"
+            fieldClassName="w-auto"
+          />
+          <span className="text-caption text-ink-muted">{describeSpan(shown)}</span>
           <button
             type="button"
-            aria-label="Fit the range to the tasks"
-            className="btn btn-secondary btn-sm btn-icon"
+            className="btn btn-primary btn-sm btn-pill"
+            disabled={!complete || !editing || sameRange(shown, appliedRange)}
             onClick={() => {
-              setVisibleRange(null);
+              if (!shown?.from || !shown.to) return;
+              setVisibleRange({ startTime: toIsoDate(shown.from), endTime: toIsoDate(shown.to) });
               setEdit(null);
             }}
           >
-            <ExpandIcon />
+            Apply
           </button>
-        </Tooltip>
-      </div>
+          <Tooltip content="Fit to the tasks">
+            <button
+              type="button"
+              aria-label="Fit the range to the tasks"
+              className="btn btn-secondary btn-sm btn-icon"
+              onClick={() => {
+                setVisibleRange(null);
+                setEdit(null);
+              }}
+            >
+              <ExpandIcon />
+            </button>
+          </Tooltip>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-1">
-        <ToolButton
-          icon={<TodayIcon />}
-          label="Today"
-          tip="Jump to today"
-          onClick={onJumpToToday}
-        />
-        {TOOLS.map((tool) => (
-          <ToolSwitch
-            key={tool.id}
-            icon={tool.icon}
-            label={tool.label}
-            checked={switches[tool.id].checked}
-            onChange={switches[tool.id].set}
+        <div className="flex flex-wrap items-center gap-1">
+          <ToolButton
+            icon={<TodayIcon />}
+            label="Today"
+            tip="Jump to today"
+            onClick={onJumpToToday}
           />
-        ))}
+          {TOOLS.map((tool) => (
+            <ToolSwitch
+              key={tool.id}
+              icon={tool.icon}
+              label={tool.label}
+              checked={switches[tool.id].checked}
+              onChange={switches[tool.id].set}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
