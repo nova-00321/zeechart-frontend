@@ -76,7 +76,15 @@ function ColorDot({ task }: { task: Task }) {
 
 // The name is text until clicked; then it is an input. Enter or leaving the field saves,
 // Esc puts the old name back, and an empty name is never saved.
-function EditableName({ task, bold }: { task: Task; bold: boolean }) {
+function EditableName({
+  task,
+  bold,
+  compact = false,
+}: {
+  task: Task;
+  bold: boolean;
+  compact?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(task.name);
   // Enter and blur both want to save, and Esc must not save: this makes the first one win.
@@ -119,7 +127,7 @@ function EditableName({ task, bold }: { task: Task; bold: boolean }) {
     <Tooltip content={task.name} side="top">
       <button
         type="button"
-        className={`min-w-0 flex-1 truncate text-left text-body text-ink ${bold ? 'font-semibold' : 'font-medium'}`}
+        className={`min-w-0 flex-1 truncate text-left text-ink ${compact ? 'text-caption' : 'text-body'} ${bold ? 'font-semibold' : 'font-medium'}`}
         onClick={start}
       >
         {task.name}
@@ -178,6 +186,26 @@ function PriorityBadge({ task }: { task: Task }) {
   );
 }
 
+// In the chart's list the library keeps the real drag handle and fold arrow in a column of its own,
+// which takes no room (see styles/chart.css). The card shows its own, and they hand the press on to
+// the library's, found in the same row, so the library's drag and fold work as they always do.
+const libraryPart = (from: Element, selector: string) =>
+  from.closest('.x-gantt-table-row')?.querySelector<HTMLElement>(selector) ?? null;
+
+/** Six dots: what the library draws as its row handle. */
+function GripIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+      {[4, 8, 12].map((y) => (
+        <g key={y}>
+          <circle cx="6" cy={y} r="1.2" />
+          <circle cx="10" cy={y} r="1.2" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export interface TaskRowProps {
   task: Task;
   outline: string;
@@ -200,6 +228,10 @@ export interface TaskRowProps {
    * actions belong to the task board), but name, color, priority and the day pill still edit.
    */
   variant?: 'board' | 'chart';
+  /** The chart is locked: the row only shows the task (no drag handle, nothing edits). */
+  readOnly?: boolean;
+  /** The chart's rows are half height: a smaller, tighter row. */
+  compact?: boolean;
 }
 
 // One compact row. Left to right: order, color (click to change), name (click to rename),
@@ -219,6 +251,8 @@ function TaskRow({
   onGroup,
   onUnlock,
   variant = 'board',
+  readOnly = false,
+  compact = false,
 }: TaskRowProps) {
   const inChart = variant === 'chart';
   const isMilestone = task.type === 'milestone';
@@ -228,7 +262,9 @@ function TaskRow({
 
   const row = (
     <div
-      className={`group/row @container/row relative flex min-w-0 items-center gap-1.5 rounded-md border-l-4 px-2 py-1.5 ${
+      className={`group/row @container/row relative flex min-w-0 items-center rounded-md border-l-4 px-2 ${
+        compact ? 'gap-1 py-0 text-caption [&_.size-5]:size-4' : 'gap-1.5 py-1.5'
+      } ${
         checked ? 'border-accent bg-accent-soft' : 'border-line-strong bg-field'
       } ${isGroup ? 'font-semibold' : ''}`}
     >
@@ -258,6 +294,34 @@ function TaskRow({
         </Tooltip>
       )}
 
+      {inChart && !readOnly && (
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-label={`Drag ${task.name} to another place`}
+          className="-ml-1 grid size-5 shrink-0 cursor-grab place-items-center rounded text-ink-muted hover:bg-hover hover:text-ink active:cursor-grabbing [&>svg]:size-3.5"
+          onMouseDown={(press) => {
+            if (press.button !== 0) return;
+            const handle = libraryPart(press.currentTarget, '.x-gantt-drag-handle');
+            if (!handle) return;
+            press.preventDefault();
+            press.stopPropagation();
+            handle.dispatchEvent(
+              new MouseEvent('mousedown', {
+                bubbles: true,
+                cancelable: true,
+                clientX: press.clientX,
+                clientY: press.clientY,
+                button: 0,
+                buttons: 1,
+                view: window,
+              }),
+            );
+          }}
+        >
+          <GripIcon />
+        </span>
+      )}
       <span
         className="w-7 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums"
         aria-label={`Number ${outline}`}
@@ -277,6 +341,22 @@ function TaskRow({
           </button>
         </Tooltip>
       )}
+      {isGroup && inChart && childCount > 0 && (
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${task.name}`}
+          className={`grid size-5 shrink-0 place-items-center rounded text-accent-strong transition-transform hover:bg-hover [&>svg]:size-3! ${collapsed ? '' : 'rotate-90'}`}
+          onClick={(click) => {
+            click.stopPropagation();
+            libraryPart(click.currentTarget, '.x-gantt-table-cell__expand')?.dispatchEvent(
+              new MouseEvent('click', { bubbles: true, cancelable: true, view: window }),
+            );
+          }}
+        >
+          <TriangleRightIcon />
+        </button>
+      )}
       {isGroup && (
         <span
           aria-hidden
@@ -285,8 +365,28 @@ function TaskRow({
           <GroupIcon />
         </span>
       )}
-      <ColorDot task={task} />
-      <EditableName task={task} bold={isGroup} />
+      {readOnly ? (
+        <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+          <span
+            className="size-3 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]"
+            style={{ backgroundColor: task.color }}
+          />
+        </span>
+      ) : (
+        <ColorDot task={task} />
+      )}
+      {readOnly ? (
+        <span
+          title={task.name}
+          className={`min-w-0 flex-1 truncate text-ink ${compact ? 'text-caption' : 'text-body'} ${
+            isGroup ? 'font-semibold' : 'font-medium'
+          }`}
+        >
+          {task.name}
+        </span>
+      ) : (
+        <EditableName task={task} bold={isGroup} compact={compact} />
+      )}
       {isGroup && (
         <span className="shrink-0 text-caption font-normal text-ink-muted">({childCount})</span>
       )}
@@ -294,9 +394,11 @@ function TaskRow({
       <Tooltip content={`${formatDay(task.startDate)} – ${formatDay(task.endDate)}`} side="top">
         <button
           type="button"
-          aria-label={`Edit ${task.name}: ${formatDay(task.startDate)} to ${formatDay(task.endDate)}`}
-          className="badge shrink-0 rounded-full tabular-nums badge-sm badge-neutral"
-          onClick={() => onEdit(task.id)}
+          aria-label={`${readOnly ? '' : 'Edit '}${task.name}: ${formatDay(task.startDate)} to ${formatDay(task.endDate)}`}
+          className={`badge shrink-0 rounded-full tabular-nums badge-sm badge-neutral ${
+            compact ? 'py-0 leading-4' : ''
+          } ${readOnly ? 'cursor-default' : ''}`}
+          onClick={readOnly ? undefined : () => onEdit(task.id)}
         >
           {isMilestone ? formatDay(task.startDate) : `${days}d`}
         </button>
@@ -306,7 +408,16 @@ function TaskRow({
           {task.progress}%
         </span>
       )}
-      <PriorityBadge task={task} />
+      {readOnly ? (
+        <span
+          aria-label={`${priorityLabel(task.priority)} priority`}
+          className={`grid size-5 shrink-0 place-items-center rounded-full border text-caption font-semibold ${priorityClass(task.priority)}`}
+        >
+          {priorityLabel(task.priority).charAt(0)}
+        </span>
+      ) : (
+        <PriorityBadge task={task} />
+      )}
     </div>
   );
 

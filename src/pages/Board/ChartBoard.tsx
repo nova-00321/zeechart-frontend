@@ -7,7 +7,7 @@ import { useAppStore } from '../../store/app-store';
 import Tooltip from '../../components/ui/Tooltip';
 import { toast } from '../../store/toast-store';
 import { ExitFullscreenIcon, FullscreenIcon } from '../TokenSample/icons';
-import { setTableCollapsed } from './chart-axis';
+import { addDaysIso, setTableCollapsed } from './chart-axis';
 import {
   buildChartData,
   endMarker,
@@ -20,6 +20,7 @@ import {
 } from './chart-data';
 import { createCellHost } from './chart-cell-host';
 import { stopDragEndAxisWidening } from './chart-dragend';
+import { guardScrollbarAfterDestroy } from './chart-scrollbar-guard';
 import {
   axisDateOf,
   dateInCenter,
@@ -58,14 +59,32 @@ import EditTaskModal from './EditTaskModal';
 import LinkControl from './LinkControl';
 import LinkNotice, { type LinkNoticeState } from './LinkNotice';
 import TaskRow from './TaskRow';
+import ChartMenu, { type ChartMenuState } from './ChartMenu';
+import { forgetColumnWidths, isExpanded, placeAfterRowDrag, reloadRows } from './chart-rows';
+import { watchBarReorder } from './chart-bar-reorder';
+import { findSnap, snapDates, type SnapTarget } from './chart-snap';
+import { DeleteTasksDialog, GroupTasksDialog } from './TaskDialogs';
+import { TASK_COLORS } from '../../theme/task-colors';
 import { PHONE_QUERY, useMediaQuery } from './use-media-query';
 
 // Row height of the chart. A row of the left table and its bar share it, so they always line up.
+// The toolbar's Half switch halves it, and the bars with it.
 const ROW_HEIGHT = 44;
+const HALF_ROW_HEIGHT = 22;
+const BAR_HEIGHT = 20;
+const HALF_BAR_HEIGHT = 12;
+const currentRowHeight = () => (useAppStore.getState().halfRows ? HALF_ROW_HEIGHT : ROW_HEIGHT);
+const isLocked = () => useAppStore.getState().chartLocked;
 const HEADER_HEIGHT = 48;
 /** No events: what the layout is given while the Events row is hidden. */
 const NO_EVENTS: readonly ProjectEvent[] = [];
 const TABLE_WIDTH = 380;
+/**
+ * The library's own first column (drag handle, and fold arrow once there are groups) is 40px each.
+ * It takes no room on screen (styles/chart.css), so the task column is that much narrower and the
+ * list is TABLE_WIDTH in all.
+ */
+const handlerWidth = (nested: boolean) => 40 + (nested ? 40 : 0);
 
 /** How much of the chart's width the task list takes: none on a phone, where it is hidden. */
 const tableWidth = () => (window.matchMedia(PHONE_QUERY).matches ? 0 : TABLE_WIDTH);
@@ -117,19 +136,6 @@ export default function ChartBoard({
   const [syncKey, setSyncKey] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const taskRows = useMemo(() => buildChartData(tasks), [tasks, syncKey]);
-  // Which task is under which group. The chart updates its data in place, but its index of tasks
-  // goes stale when a task changes parent (grouping, ungrouping): a bar dragged afterwards is no
-  // longer found, so its move can't be read. A new tree shape builds a fresh chart instead. Only
-  // the groups and the tasks inside them are in the key: adding, deleting or duplicating a plain
-  // task changes no parent, so it updates in place and the view stays where it is.
-  const treeKey = useMemo(
-    () =>
-      tasks
-        .filter((task) => task.parentId || task.type === 'group')
-        .map((task) => `${task.id}:${task.parentId ?? ''}:${task.type}`)
-        .join('|'),
-    [tasks],
-  );
   // The view comes from the store (the toolbar changes it): how far the timeline is zoomed, and
   // the days it covers when the user has chosen them.
   const zoom = useAppStore((state) => state.zoom);
@@ -138,6 +144,14 @@ export default function ChartBoard({
   const storeEvents = useAppStore((state) => state.events);
   // The toolbar's Events switch: off takes the Events row (and its bars and bands) away.
   const showEvents = useAppStore((state) => state.showEvents);
+  // The Lock switch: on, the chart only shows the plan. Nothing in it moves, links or edits (no
+  // drags, no menus, no editor, no edits in the list); scrolling, zoom, folding and hover still work.
+  // The handlers read both switches from the store when they run (isLocked, currentRowHeight), so
+  // they stay the same functions.
+  const locked = useAppStore((state) => state.chartLocked);
+  // The Half switch: rows (and bars) half as tall.
+  const half = useAppStore((state) => state.halfRows);
+  const rowHeight = half ? HALF_ROW_HEIGHT : ROW_HEIGHT;
   const range = useMemo(
     () => effectiveRange(tasks, visibleRange, storeEvents),
     [tasks, visibleRange, storeEvents],
@@ -166,14 +180,15 @@ export default function ChartBoard({
   // How many rows fit in the chart. Empty rows are added after the tasks up to that many, so the
   // grid reaches the bottom instead of stopping under the last task.
   const frameRef = useRef<HTMLDivElement>(null);
-  const [fitRows, setFitRows] = useState(0);
+  const [frameHeight, setFrameHeight] = useState(0);
+  const fitRows = Math.max(0, Math.ceil((frameHeight - HEADER_HEIGHT) / rowHeight));
   // The width the timeline has beside the task list; the most zoomed-out view fits a year in it.
   const [timelineWidth, setTimelineWidth] = useState(0);
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
     const measure = () => {
-      setFitRows(Math.ceil((frame.clientHeight - HEADER_HEIGHT) / ROW_HEIGHT));
+      setFrameHeight(frame.clientHeight);
       setTimelineWidth(frame.clientWidth - tableWidth());
     };
     measure();
@@ -537,13 +552,169 @@ export default function ChartBoard({
     },
     [clearLinks],
   );
-  // Double-click or right-click opens the editor.
+  // Double-click opens the editor.
   const openEditor = useCallback((event: MouseEvent, item: ChartItem) => {
-    if (isFiller(item)) return;
+    if (isFiller(item) || isLocked()) return;
     event.preventDefault();
     chartHover.set(null);
     setEditingId(item.id);
   }, []);
+
+  // --- Right-click menu ---------------------------------------------------------------------------
+  // On a bar or a row of the list: Edit, Duplicate, Group, Delete. On empty grid: a new task,
+  // milestone or group on the day under the pointer.
+  const [menu, setMenu] = useState<ChartMenuState | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
+  const [grouping, setGrouping] = useState<string[] | null>(null);
+  const openTaskMenu = useCallback((event: MouseEvent, item: ChartItem) => {
+    if (isFiller(item)) return;
+    event.preventDefault();
+    // Locked: every action in the menu changes the plan, so there is no menu.
+    if (isLocked()) return;
+    chartHover.set(null);
+    setMenu({ kind: 'task', x: event.clientX, y: event.clientY, taskId: item.id });
+  }, []);
+  // The chart reports a right-click on a row of the list without a time, and on a row of the
+  // timeline with the time under the pointer.
+  const onContextMenuRow = useCallback(
+    (event: MouseEvent, row: unknown, time?: { format: (pattern: string) => string }) => {
+      event.preventDefault();
+      if (isLocked()) return;
+      if (!time) {
+        if (!isFiller(row)) openTaskMenu(event, row as ChartItem);
+        return;
+      }
+      // On a bar the bar's own menu opens (onContextMenuSlider); only empty grid adds.
+      const instance = instanceOf();
+      if (tasksProp || !instance || !isEmptyGrid(instance, event)) return;
+      if (!useAppStore.getState().selectedProjectId) return;
+      chartHover.set(null);
+      setMenu({
+        kind: 'blank',
+        x: event.clientX,
+        y: event.clientY,
+        day: time.format('YYYY-MM-DD'),
+      });
+    },
+    [instanceOf, openTaskMenu, tasksProp],
+  );
+  // An action on a checked task applies to every checked task, as on the task board.
+  const targetsOf = (id: string) => {
+    const checked = useAppStore.getState().checkedTaskIds;
+    return checked.includes(id) ? checked : [id];
+  };
+  const forgetChecked = (ids: string[]) => {
+    const { checkedTaskIds, setCheckedTaskIds } = useAppStore.getState();
+    setCheckedTaskIds(checkedTaskIds.filter((id) => !ids.includes(id)));
+  };
+  const deleteFromMenu = (id: string) => {
+    const ids = targetsOf(id);
+    // A group takes a confirmation (its tasks are kept, but the group is gone); a task does not.
+    const holdsTasks = useAppStore
+      .getState()
+      .tasks.some((task) => task.parentId !== null && ids.includes(task.parentId));
+    if (holdsTasks) {
+      setPendingDelete(ids);
+      return;
+    }
+    void useAppStore
+      .getState()
+      .deleteTasks(ids)
+      .then(() => forgetChecked(ids));
+  };
+  const NEW_NAMES = { task: 'New task', milestone: 'New milestone', group: 'New group' } as const;
+  // A new task starts on the day that was right-clicked and lasts a week; a milestone is that day.
+  // The editor opens on it, to name it.
+  const createAt = async (kind: 'task' | 'milestone' | 'group', day: string) => {
+    const projectId = useAppStore.getState().selectedProjectId;
+    if (!projectId) return;
+    const created = await useAppStore.getState().createTask({
+      name: NEW_NAMES[kind],
+      type: kind,
+      projectId,
+      startDate: day,
+      endDate: kind === 'milestone' ? day : addDaysIso(day, 6),
+      color: TASK_COLORS[0]?.value ?? '#2a78d6',
+      priority: 'medium',
+    });
+    if (created) setEditingId(created.id);
+  };
+
+  // --- The order of the rows ------------------------------------------------------------------------
+  // The chart's in-place update keeps a row where it was among its old siblings, and loses a row
+  // that changed group (its index of tasks goes stale: a bar dragged afterwards is no longer
+  // found). So whenever the order or the groups change (a row dragged, a duplicate put after its
+  // original, a task grouped, an order saved elsewhere), its row tree is built again from the stored
+  // order, in the same chart (see reloadRows). Building a new chart instead blanks it for a frame.
+  const treeShape = useMemo(() => {
+    const parts: string[] = [];
+    const walk = (items: ChartItem[], parentId: string) =>
+      items.forEach((item) => {
+        parts.push(`${item.id}<${parentId}`);
+        walk(item.children, item.id);
+      });
+    walk(taskRows, '');
+    return parts.join('|');
+  }, [taskRows]);
+  // `reloadTick` asks for the same after a row drag the store did not change (dropped where it
+  // was, or refused): the chart has already moved the row in its own tree, so it is put back.
+  const [reloadTick, setReloadTick] = useState(0);
+  // A new chart is the fallback when the internals are missing (a library update).
+  const [chartEpoch, setChartEpoch] = useState(0);
+  const shownShape = useRef<{ shape: string; tick: number } | null>(null);
+  // A layout effect: it runs before the chart's own update with these options, which then draws
+  // the new tree once.
+  useLayoutEffect(() => {
+    const shown = shownShape.current;
+    shownShape.current = { shape: treeShape, tick: reloadTick };
+    if (!shown || (shown.shape === treeShape && shown.tick === reloadTick)) return;
+    const instance = instanceOf();
+    // Only when the library has changed and its tree can't be reached: a new chart, once per change.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (instance && !reloadRows(instance, data)) setChartEpoch((epoch) => epoch + 1);
+    // `data` is read, not watched: it changes with every edit, the shape only with the order.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treeShape, reloadTick, instanceOf]);
+  const onDragRow = useCallback(
+    (_target: unknown, source: unknown) => {
+      if (isFiller(source)) return;
+      const id = (source as ChartItem).id;
+      const place = placeAfterRowDrag(instanceOf(), id);
+      const reload = () => setReloadTick((tick) => tick + 1);
+      if (!place) {
+        reload();
+        return;
+      }
+      void useAppStore.getState().moveTaskTo(id, place.parentId, place.index).then(reload);
+    },
+    [instanceOf],
+  );
+  // A bar dragged up or down goes to another place the same way (see chart-bar-reorder). While it
+  // does, the dates its date drag reports are not saved, and the rows are reloaded from the store
+  // so the bar shows its stored dates again.
+  const reordering = useRef(false);
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    return watchBarReorder({
+      frame,
+      instanceOf,
+      rowHeight: currentRowHeight,
+      headerHeight: HEADER_HEIGHT,
+      onStart: () => {
+        reordering.current = true;
+        chartHover.set(null);
+      },
+      onDrop: (id, place) =>
+        void useAppStore
+          .getState()
+          .moveTaskTo(id, place.parentId, place.index)
+          .then(() => setReloadTick((tick) => tick + 1)),
+      onEnd: () => {
+        reordering.current = false;
+      },
+    });
+  }, [instanceOf]);
   const onEnterSlider = useCallback((event: MouseEvent, item: ChartItem) => {
     if (isFiller(item)) return;
     chartHover.set({ task: item.task, x: event.clientX, y: event.clientY });
@@ -559,8 +730,48 @@ export default function ChartBoard({
   // with its new dates in "row". If any of them can't be read the whole drag is dropped and the
   // chart goes back to the saved dates: saving the rest would store a group's new range while the
   // task that caused it keeps its old dates.
+  // --- Snap -----------------------------------------------------------------------------------------
+  // While a bar is dragged, its moving edge snaps to the other tasks' edges (the toolbar's Snap
+  // switch): a guide line shows where, and the drop takes that day. Read on every draw (see
+  // chart-snap); the last snap of the drag is what onMove applies.
+  const snapRef = useRef<SnapTarget | null>(null);
+  const guideRef = useRef<HTMLDivElement>(null);
+  useEffect(
+    () =>
+      onChartDraw(() => {
+        const instance = instanceOf();
+        const { snapEnabled, tasks: current } = useAppStore.getState();
+        const snap = snapEnabled && instance ? findSnap(instance, current) : null;
+        snapRef.current = snap;
+        const guide = guideRef.current;
+        const frame = frameRef.current;
+        const chart = frame?.querySelector<HTMLElement>('.x-gantt-chart');
+        if (!guide) return;
+        if (!snap || !frame || !chart || !instance) {
+          guide.style.display = 'none';
+          return;
+        }
+        const frameBox = frame.getBoundingClientRect();
+        const chartBox = chart.getBoundingClientRect();
+        guide.style.display = 'block';
+        guide.style.left = `${chartBox.left - frameBox.left + snap.left - scrollLeftOf(instance)}px`;
+        guide.style.top = `${chartBox.top - frameBox.top + HEADER_HEIGHT}px`;
+        guide.style.height = `${Math.max(0, chartBox.height - HEADER_HEIGHT)}px`;
+      }),
+    [instanceOf],
+  );
+
   const onMove = useCallback((changes: { row?: ChartItem; old?: { id?: string } }[]) => {
     chartHover.set(null);
+    // The drag is over: the guide goes, and its snap (if any) is used below.
+    const snap = snapRef.current;
+    snapRef.current = null;
+    if (guideRef.current) guideRef.current.style.display = 'none';
+    // The bar went up or down to another place: its dates stay as stored.
+    if (reordering.current) {
+      setReloadTick((tick) => tick + 1);
+      return;
+    }
     const instance = ganttRef.current?.getInstance();
     const moves = changes.map(({ row, old }) => {
       const source = (row ?? (old?.id ? instance?.getDataById(old.id) : undefined)) as
@@ -579,7 +790,21 @@ export default function ChartBoard({
       setSyncKey((key) => key + 1);
       return;
     }
-    useAppStore.getState().moveTasks(moves.filter((move) => move !== null));
+    const dropped = moves.filter((move) => move !== null);
+    // The dragged edge takes the day of the edge it snapped to.
+    if (snap) {
+      const at = dropped.findIndex((move) => move.id === snap.taskId);
+      const stored = useAppStore.getState().tasks.find((task) => task.id === snap.taskId);
+      if (at >= 0 && stored) {
+        const snapped = snapDates(
+          snap,
+          { startDate: stored.startDate.slice(0, 10), endDate: stored.endDate.slice(0, 10) },
+          dropped[at]!,
+        );
+        if (snapped) dropped[at] = { ...dropped[at]!, ...snapped };
+      }
+    }
+    useAppStore.getState().moveTasks(dropped);
   }, []);
 
   // --- Links (arrows between bars) -------------------------------------------------------------
@@ -644,15 +869,28 @@ export default function ChartBoard({
   const onSelectLink = useCallback((add: ILink | null, _cancel: unknown, all: ILink[]) => {
     lastLinkSelect.current = performance.now();
     selectedLinks.current = all.flatMap((link) => (link.id ? [link.id] : []));
-    if (add?.id) setLinkControl({ id: add.id, ...pointer.current });
+    // Locked: a line can still be picked out, but its control (which edits it) does not open.
+    if (add?.id && !isLocked()) setLinkControl({ id: add.id, ...pointer.current });
     else if (all.length === 0) setLinkControl(null);
   }, []);
   const onContextMenuLink = useCallback((event: MouseEvent, link: ILink) => {
     if (!link.id) return;
     event.preventDefault();
+    if (isLocked()) return;
     chartHover.set(null);
     setLinkControl({ id: link.id, x: event.clientX, y: event.clientY });
   }, []);
+  // Locking closes what edits: a link's control and a right-click menu left open.
+  useEffect(
+    () =>
+      useAppStore.subscribe((state, previous) => {
+        if (state.chartLocked && !previous.chartLocked) {
+          setLinkControl(null);
+          setMenu(null);
+        }
+      }),
+    [],
+  );
   // The chart refuses some links itself (a loop, a duplicate, a link to the same task) before the
   // server is asked; say so in the same place as a server refusal.
   const onChartError = useCallback(
@@ -672,7 +910,7 @@ export default function ChartBoard({
     },
     [refuse],
   );
-  // The chart is rebuilt when the tree changes (see treeKey) and the new one starts at the top left
+  // When the chart is rebuilt (see chartEpoch, a fallback) the new one starts at the top left
   // with nothing selected. Where the old one was scrolled is noted after every draw; the first draw
   // of a new chart puts the view back and forgets the selected link. (On another project the jump
   // to today follows, once its tasks have arrived, so the old view does not stay.)
@@ -707,7 +945,7 @@ export default function ChartBoard({
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'))
         return;
       const ids = [...selectedLinks.current];
-      if (ids.length === 0) return;
+      if (ids.length === 0 || isLocked()) return;
       clearLinks();
       setLinkControl(null);
       const at = { ...pointer.current };
@@ -737,10 +975,35 @@ export default function ChartBoard({
     }
     barLabels.ink = colors.ink;
     barLabels.halo = colors.card;
-  }, [dependencies, tasks, colors]);
+    barLabels.size = half ? 10 : 12;
+    barLabels.barHeight = half ? HALF_BAR_HEIGHT : BAR_HEIGHT;
+    barLabels.rowHeight = rowHeight;
+  }, [dependencies, tasks, colors, half, rowHeight]);
 
   const controlLink = linkControl ? dependencies.find((link) => link.id === linkControl.id) : null;
 
+  // While a row is dragged: is the pointer in the middle half of the row under it? That is where the
+  // library drops "inside" (the top and bottom quarters are before and after), worked out the same way.
+  const pointerInRowMiddle = useCallback(() => {
+    const root = frameRef.current?.querySelector('.x-gantt');
+    const instance = instanceOf();
+    if (!root || !instance) return false;
+    const y =
+      pointer.current.y - root.getBoundingClientRect().top - HEADER_HEIGHT + scrollTopOf(instance);
+    const height = currentRowHeight();
+    const inRow = ((y % height) + height) % height;
+    return inRow >= height * 0.25 && inRow <= height * 0.75;
+  }, [instanceOf]);
+  // Whether any task is in a group: the library then gives its first column room for a fold arrow.
+  const nested = useMemo(() => tasks.some((task) => task.parentId), [tasks]);
+  // The Task column's width changes with it, which the chart's update would ignore (see
+  // forgetColumnWidths). A layout effect: it runs before the chart is given the new options.
+  const widthsFor = useRef(nested);
+  useLayoutEffect(() => {
+    if (widthsFor.current === nested) return;
+    widthsFor.current = nested;
+    forgetColumnWidths(instanceOf());
+  }, [nested, instanceOf]);
   const options = useMemo<IOptions>(
     () => ({
       data,
@@ -759,7 +1022,7 @@ export default function ChartBoard({
       resize: { enabled: true },
       // Scrolling is by dragging the chart and the wheel; no scrollbars are drawn over it.
       scrollbar: { showHorizontal: false, showVertical: false },
-      row: { height: ROW_HEIGHT, indent: 16 },
+      row: { height: rowHeight, indent: 16 },
       header: {
         height: HEADER_HEIGHT,
         backgroundColor: colors.card,
@@ -786,7 +1049,7 @@ export default function ChartBoard({
           {
             field: 'name',
             label: 'Task',
-            width: TABLE_WIDTH,
+            width: TABLE_WIDTH - handlerWidth(nested),
             headerAlign: 'left',
             render: (row) => {
               // The Events row says what it is; any other empty row only carries the grid.
@@ -796,6 +1059,8 @@ export default function ChartBoard({
                   <EventsLaneLabel
                     count={eventsCount}
                     onAdd={() => addEvent(toIsoDate(new Date()))}
+                    locked={locked}
+                    compact={half}
                   />,
                 );
               }
@@ -808,13 +1073,17 @@ export default function ChartBoard({
                   task={item.task}
                   outline={item.outline}
                   childCount={item.children.length}
+                  collapsed={!isExpanded(ganttRef.current?.getInstance(), item.id)}
                   checked={false}
                   onToggleChecked={noop}
-                  onEdit={setEditingId}
+                  // Locked: nothing in the row may open the editor, whatever calls onEdit.
+                  onEdit={locked ? noop : setEditingId}
                   onDelete={noop}
                   onDuplicate={noop}
                   onGroup={noop}
                   onUnlock={noop}
+                  readOnly={locked}
+                  compact={half}
                 />,
               );
             },
@@ -825,7 +1094,7 @@ export default function ChartBoard({
       bar: {
         backgroundColor: (row) => itemColor(row.data),
         // A little shorter than the row, so the "Today" tag at the top of a row stays readable.
-        height: 20,
+        height: half ? HALF_BAR_HEIGHT : BAR_HEIGHT,
         radius: 5,
         progress: { show: true },
         // A selected bar gets a soft glow.
@@ -835,8 +1104,9 @@ export default function ChartBoard({
             : undefined,
         shadowBlur: (row) => (checkedRef.current.has((row.data as ChartItem).id) ? 6 : 0),
         move: {
-          // Body: move the task. Edges: change only the start or only the end. Whole days.
-          enabled: (row) => !isFiller(row.data),
+          // Body: move the task. Edges: change only the start or only the end. Whole days. Not
+          // while the chart is locked.
+          enabled: (row) => !locked && !isFiller(row.data),
           byUnit: true,
           // A bar cannot be dragged past the ends of the timeline. Without this, holding a bar's edge
           // at the end made the chart add days to the timeline again and again while the view crept
@@ -844,7 +1114,8 @@ export default function ChartBoard({
           // range picker, or by editing the task's dates.
           lock: true,
           // The grips at the two ends are shown faintly while the pointer is over the bar.
-          single: { left: true, right: true, opacity: 0.4 },
+          // They resize the task, so a locked chart has none (`enabled` above does not cover them).
+          single: { left: !locked, right: !locked, opacity: 0.4 },
           // Moving a task inside a group stretches the group if it leaves the group's dates.
           link: { child: 'fixed', parent: 'expand' },
         },
@@ -870,7 +1141,7 @@ export default function ChartBoard({
         show: true,
         mode: 'always',
         color: (row) => itemColor(row.data),
-        move: { enabled: true },
+        move: { enabled: !locked },
       },
       links: {
         data: links,
@@ -881,7 +1152,7 @@ export default function ChartBoard({
         // Room before the head for the last bend to curve.
         distance: 28,
         create: {
-          enabled: true,
+          enabled: !locked,
           mode: 'hover',
           color: colors.accent,
           // Any task or group can be linked, but not the empty rows.
@@ -892,10 +1163,40 @@ export default function ChartBoard({
         enableCycleDetection: true,
       },
       selection: { enabled: false },
-      drag: { enabled: false },
+      // Rows of the list can be dragged to another place; the Events row and the empty rows not.
+      drag: {
+        enabled: (row: { data: unknown }) => !locked && !isFiller(row.data),
+        drop: {
+          // Not onto the Events row or the empty rows. Into a group, or into a plain task (which then
+          // becomes a group holding it); not into a milestone: in the middle of a milestone's row
+          // the drop is refused, so the indicator never shows "into" there.
+          allowed: (target: { data: unknown }) => {
+            if (isFiller(target.data)) return false;
+            if ((target.data as ChartItem).task.type !== 'milestone') return true;
+            return !pointerInRowMiddle();
+          },
+          crossLevel: true,
+        },
+        // Where the row will land is drawn at full strength (and made bolder in styles/chart.css).
+        targetOpacity: 1,
+      },
       expand: { show: true, enabled: true },
     }),
-    [data, scale, colors, cells, range, links, eventsCount, addEvent],
+    [
+      data,
+      scale,
+      colors,
+      cells,
+      range,
+      links,
+      eventsCount,
+      addEvent,
+      nested,
+      pointerInRowMiddle,
+      rowHeight,
+      half,
+      locked,
+    ],
   );
 
   // The chart's drag-end handler widens its time axis for no reason, and a dropped bar jumps for a
@@ -903,6 +1204,8 @@ export default function ChartBoard({
   // options, in case the chart was rebuilt.
   useEffect(() => {
     stopDragEndAxisWidening(instanceOf());
+    // And its scrollbar throws after a rebuild (see chart-scrollbar-guard).
+    guardScrollbarAfterDestroy(instanceOf());
   }, [options, instanceOf]);
 
   // The chart creates the "today" marker (and its endless bobbing) when it first draws, and again
@@ -945,6 +1248,7 @@ export default function ChartBoard({
       <div
         ref={frameRef}
         aria-label="Timeline"
+        data-rows={half ? 'half' : 'full'}
         // The divider with the list's collapse arrow has nothing to divide on a phone.
         className="relative min-h-72 flex-1 touch-none max-md:[&_.x-gantt-middle-resize-line]:hidden"
         onTouchStartCapture={startTouchPan}
@@ -959,13 +1263,15 @@ export default function ChartBoard({
           <EventBands layout={eventLayout} events={events} headerHeight={HEADER_HEIGHT} />
         )}
         <XGanttReact
-          key={treeKey}
+          key={chartEpoch}
           ref={ganttRef}
           options={options}
           style={{ position: 'absolute', inset: 0 }}
           onClickSlider={onClickSlider}
           onDoubleClickSlider={openEditor}
-          onContextMenuSlider={openEditor}
+          onContextMenuSlider={openTaskMenu}
+          onContextMenuRow={onContextMenuRow}
+          onDragRow={onDragRow}
           onEnterSlider={onEnterSlider}
           onHoverSlider={onHoverSlider}
           onLeaveSlider={onLeaveSlider}
@@ -975,12 +1281,19 @@ export default function ChartBoard({
           onContextMenuLink={onContextMenuLink}
           onError={onChartError}
         />
+        {/* The snap guide: a line where a dragged bar's edge meets another task's (see Snap). */}
+        <div
+          ref={guideRef}
+          aria-hidden
+          className="pointer-events-none absolute z-[6] hidden w-0 border-l-2 border-dashed border-accent"
+        />
         {showEvents && (
           <EventStrip
             layout={eventLayout}
             events={events}
             headerHeight={HEADER_HEIGHT}
-            rowHeight={ROW_HEIGHT}
+            rowHeight={rowHeight}
+            locked={locked}
             instanceOf={instanceOf}
             onCreate={addEvent}
             onEdit={(event) => setEventDialog({ event })}
@@ -1049,6 +1362,26 @@ export default function ChartBoard({
       {editing && (
         <EditTaskModal key={editing.id} task={editing} onClose={() => setEditingId(null)} />
       )}
+
+      <ChartMenu
+        menu={menu}
+        onClose={() => setMenu(null)}
+        onEdit={setEditingId}
+        onDuplicate={(id) => void useAppStore.getState().duplicateTask(id)}
+        onGroup={(id) => setGrouping(targetsOf(id))}
+        onDelete={deleteFromMenu}
+        onCreate={(kind, day) => void createAt(kind, day)}
+      />
+      <DeleteTasksDialog
+        ids={pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onDone={forgetChecked}
+      />
+      <GroupTasksDialog
+        ids={grouping}
+        onClose={() => setGrouping(null)}
+        onDone={() => useAppStore.getState().setCheckedTaskIds([])}
+      />
     </section>
   );
 }

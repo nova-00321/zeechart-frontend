@@ -1,0 +1,69 @@
+/*
+ * The chart's left list (@xpyjs/gantt draws it as plain DOM).
+ *
+ * The library puts the drag handle and the fold arrow in a column of their own, in front of the
+ * task: an empty strip on every row. That column takes no room here. The task card fills the row
+ * and shows its own handle and arrow, which hand the press on to the library's (see TaskRow).
+ */
+.x-gantt-table-row > .x-gantt-table-cell:first-child,
+.x-gantt-table-header > .x-gantt-table-header-cell:first-child {
+  width: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden;
+}
+.x-gantt-table-row > .x-gantt-table-cell:nth-child(2),
+.x-gantt-table-header > .x-gantt-table-header-cell:nth-child(2) {
+  flex: 1 1 auto !important;
+  width: auto !important;
+}
+
+/*
+ * Where a dragged row will land. The library draws it faintly (a 2px line, or a dashed box, at 20%):
+ * here a clear line for "before" or "after", and a solid tinted box for "into this group".
+ */
+.x-gantt-drag-placeholder:not([style*='dashed']) {
+  min-height: 4px;
+  margin-top: -1px;
+  border-radius: 9999px;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-accent) 30%, transparent),
+    0 0 12px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.x-gantt-drag-placeholder[style*='dashed'] {
+  border-style: solid !important;
+  border-width: 2px !important;
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--color-accent) 18%, transparent) !important;
+}
+
+/*
+ * The same marks while a bar is dragged up or down to another place (see chart-bar-reorder): drawn
+ * across the list and the timeline, so the place reads the same on either side.
+ */
+.bar-reorder-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.bar-reorder-mark[data-kind='line'] {
+  border-radius: 9999px;
+  background-color: var(--color-accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-accent) 30%, transparent),
+    0 0 12px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.bar-reorder-mark[data-kind='box'] {
+  border: 2px solid var(--color-accent);
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+/* Half-height rows (the toolbar's Half switch): the list's cells keep almost no vertical padding, so
+   the compact task card (see TaskRow `compact`) fits in the 22px row. */
+[data-rows='half'] .x-gantt-table-cell {
+  --x-gantt-cell-padding: 1px 8px;
+}

@@ -186,6 +186,26 @@ export interface paths {
     patch: operations['Task_setParent'];
     trace?: never;
   };
+  '/tasks/{id}/move': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Put a task at a place in the list: under a group (or at the top level, with null) and at an
+     *     index among the tasks there. The tasks of that level are numbered again to keep that order.
+     */
+    patch: operations['Task_move'];
+    trace?: never;
+  };
   '/tasks/{id}/type': {
     parameters: {
       query?: never;
@@ -396,6 +416,15 @@ export interface components {
        * @description Id of the group to move the task under, or null to make it top-level.
        */
       parentId: string | null;
+    };
+    MoveTaskDto: {
+      /**
+       * Format: uuid
+       * @description Id of the group the task goes in, or null for the top level.
+       */
+      parentId: string | null;
+      /** @description Its place among the tasks of that group (or of the top level), counting from 0. */
+      index: number;
     };
     ChangeTypeDto: {
       /** @enum {string} */
@@ -826,6 +855,31 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['SetParentDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Task'];
+        };
+      };
+    };
+  };
+  Task_move: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveTaskDto'];
       };
     };
     responses: {

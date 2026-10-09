@@ -18,6 +18,11 @@ export const barLabels = {
   colors: new Map<string, string>(),
   ink: '#111827',
   halo: '#ffffff',
+  /** The names' font size: smaller when the rows are half height (the toolbar's Half switch). */
+  size: 12,
+  /** The bar and row heights now, for the milestone diamonds (see below). */
+  barHeight: 20,
+  rowHeight: 44,
 };
 
 const LINK_PREFIX = 'link-group-';
@@ -26,7 +31,6 @@ const LABEL_PREFIX = 'zc-bar-label-';
 const CORNER_RADIUS = 8;
 /** The thickness of a link line; the chart draws a highlighted (hovered or selected) one thicker. */
 export const LINK_WIDTH = 1.5;
-const LABEL_SIZE = 12;
 const UUID_LENGTH = 36;
 
 type Points = number[];
@@ -277,6 +281,11 @@ function syncLabels(layer: Konva.Layer) {
     if (body?.className === 'RegularPolygon') {
       const color = barLabels.colors.get(taskId);
       if (color && body.getAttr('fill') !== color) body.setAttr('fill', color);
+      // Its size and middle are also set only then (from the bar and row height), so after the
+      // Half switch it would keep the old size and overflow its row. Kept as the chart sets them.
+      const radius = Math.min(barLabels.barHeight, barLabels.rowHeight / 2);
+      if (body.getAttr('radius') !== radius) body.setAttr('radius', radius);
+      if (body.y() !== barLabels.barHeight / 2) body.y(barLabels.barHeight / 2);
     }
     // No name (an empty row), or a milestone (the chart labels those itself): no label.
     if (!slider || !name || !body || body.className === 'RegularPolygon') {
@@ -289,19 +298,22 @@ function syncLabels(layer: Konva.Layer) {
       new Konva.Text({
         id: labelId,
         listening: false,
-        fontSize: LABEL_SIZE,
         fontStyle: '600',
         wrap: 'none',
         verticalAlign: 'middle',
       });
     if (!existing) slider.add(label);
     label.text(name);
+    label.fontSize(barLabels.size);
     label.fontFamily(getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif');
     const textWidth = label.measureSize(name).width;
     const barWidth = slider.width();
     const isGroup = body.className !== 'Rect';
     const fits = textWidth + 20 <= barWidth;
-    if (fits && isGroup) {
+    // Under a group's bracket only on full-height rows; on half-height rows there is no room
+    // under it (the name would run into the next row), so it goes to the right like a long name.
+    const underBracket = isGroup && barLabels.size >= 12;
+    if (fits && underBracket) {
       // A group's bracket is a thin line: the name is centred under it.
       label.setAttrs({
         x: (barWidth - textWidth) / 2,
@@ -311,7 +323,7 @@ function syncLabels(layer: Konva.Layer) {
         stroke: undefined,
         strokeWidth: 0,
       });
-    } else if (fits) {
+    } else if (fits && !isGroup) {
       label.setAttrs({
         x: (barWidth - textWidth) / 2,
         y: 0,

@@ -105,6 +105,8 @@ interface StripProps {
   onDraft: (draft: EventDraft | null) => void;
   /** The drag ended on new dates: save them. */
   onCommit: (draft: EventDraft) => void;
+  /** The chart is locked: the events only show (no drag, no editor, no new event on a click). */
+  locked?: boolean;
 }
 
 /** The dates an event has while one of its edges is being dragged. */
@@ -132,6 +134,7 @@ export function EventStrip({
   onEdit,
   onDraft,
   onCommit,
+  locked = false,
 }: StripProps) {
   // The event's own dates when its drag began, to tell a real change from a click on the grip.
   const dragFrom = useRef<{ startDate: string; endDate: string } | null>(null);
@@ -313,12 +316,14 @@ export function EventStrip({
       <div
         role="presentation"
         aria-label="Events"
-        title="Click a day to add an event"
-        className="pointer-events-auto absolute inset-x-0 cursor-copy hover:bg-accent-soft/40"
+        title={locked ? undefined : 'Click a day to add an event'}
+        className={`pointer-events-auto absolute inset-x-0 ${
+          locked ? '' : 'cursor-copy hover:bg-accent-soft/40'
+        }`}
         style={{ top: 'calc(var(--ev-y, 0) * -1px)', height: rowHeight }}
         onClick={(click) => {
           // A click on a bar is the bar's; this is a click on the empty lane.
-          if (click.target !== click.currentTarget) return;
+          if (locked || click.target !== click.currentTarget) return;
           const day = dayAtLeft(instanceOf(), scrollOf(instanceOf()).x + click.nativeEvent.offsetX);
           if (day) onCreate(day);
         }}
@@ -335,7 +340,11 @@ export function EventStrip({
                 <button
                   type="button"
                   aria-label={`Event ${event.name}, ${describe(event)}`}
-                  className="pointer-events-auto absolute flex cursor-grab touch-none items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm select-none hover:brightness-95 active:cursor-grabbing"
+                  className={`pointer-events-auto absolute flex touch-none items-center overflow-hidden rounded-md px-2 text-left leading-none font-semibold shadow-sm select-none ${
+                    locked
+                      ? 'cursor-default'
+                      : 'cursor-grab hover:brightness-95 active:cursor-grabbing'
+                  }`}
                   style={{
                     left: box.left,
                     width: box.width,
@@ -345,9 +354,10 @@ export function EventStrip({
                     color: textOn(event.color),
                     fontSize: barHeight >= 18 ? 11 : 10,
                   }}
-                  {...bodyHandlers(event)}
+                  {...(locked ? {} : bodyHandlers(event))}
                   onClick={(click) => {
                     click.stopPropagation();
+                    if (locked) return;
                     if (suppressClick.current) {
                       suppressClick.current = false;
                       return;
@@ -360,18 +370,22 @@ export function EventStrip({
                     <span className="min-w-0 flex-1 truncate text-center">{event.name}</span>
                   )}
                   {/* The two ends are grips: drag one to change the first or the last day. */}
-                  <span
-                    role="presentation"
-                    className="absolute inset-y-0 left-0 cursor-ew-resize touch-none hover:bg-black/20"
-                    style={{ width: gripWidth(box.width) }}
-                    {...gripHandlers(event, 'start')}
-                  />
-                  <span
-                    role="presentation"
-                    className="absolute inset-y-0 right-0 cursor-ew-resize touch-none hover:bg-black/20"
-                    style={{ width: gripWidth(box.width) }}
-                    {...gripHandlers(event, 'end')}
-                  />
+                  {!locked && (
+                    <>
+                      <span
+                        role="presentation"
+                        className="absolute inset-y-0 left-0 cursor-ew-resize touch-none hover:bg-black/20"
+                        style={{ width: gripWidth(box.width) }}
+                        {...gripHandlers(event, 'start')}
+                      />
+                      <span
+                        role="presentation"
+                        className="absolute inset-y-0 right-0 cursor-ew-resize touch-none hover:bg-black/20"
+                        style={{ width: gripWidth(box.width) }}
+                        {...gripHandlers(event, 'end')}
+                      />
+                    </>
+                  )}
                 </button>
               </Tooltip>
             );
@@ -383,21 +397,41 @@ export function EventStrip({
 }
 
 /** The "Events" row in the task list on the left: its name, and a button to add an event. */
-export function EventsLaneLabel({ count, onAdd }: { count: number; onAdd: () => void }) {
+export function EventsLaneLabel({
+  count,
+  onAdd,
+  locked = false,
+  compact = false,
+}: {
+  count: number;
+  onAdd: () => void;
+  /** The chart is locked: no "add" button. */
+  locked?: boolean;
+  /** Half-height rows: smaller text. */
+  compact?: boolean;
+}) {
   return (
     <div className="flex h-full items-center gap-2 px-3">
-      <span className="text-body font-semibold text-ink">Events</span>
-      {count > 0 && <span className="badge tabular-nums badge-sm badge-neutral">{count}</span>}
-      <Tooltip content="Add an event" side="right">
-        <button
-          type="button"
-          aria-label="Add an event"
-          className="ml-auto btn btn-sm btn-ghost btn-icon"
-          onClick={onAdd}
-        >
-          <PlusIcon />
-        </button>
-      </Tooltip>
+      <span className={`font-semibold text-ink ${compact ? 'text-caption' : 'text-body'}`}>
+        Events
+      </span>
+      {count > 0 && (
+        <span className={`badge tabular-nums badge-sm badge-neutral ${compact ? 'py-0' : ''}`}>
+          {count}
+        </span>
+      )}
+      {!locked && (
+        <Tooltip content="Add an event" side="right">
+          <button
+            type="button"
+            aria-label="Add an event"
+            className={`ml-auto btn btn-sm btn-ghost btn-icon ${compact ? 'size-5! min-h-0! p-0!' : ''}`}
+            onClick={onAdd}
+          >
+            <PlusIcon />
+          </button>
+        </Tooltip>
+      )}
     </div>
   );
 }

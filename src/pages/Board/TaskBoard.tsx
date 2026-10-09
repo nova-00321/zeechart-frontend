@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { TASK_PRIORITY_OPTIONS } from '../../api/task-options';
 import Dropdown from '../../components/ui/Dropdown';
-import { Input } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
 import { CloseIcon, ExpandIcon, FlagIcon, GroupIcon, TrashIcon } from '../TokenSample/icons';
 import EditTaskModal from './EditTaskModal';
+import { DeleteTasksDialog, GroupTasksDialog } from './TaskDialogs';
 import { buildTaskTree, type TaskNode } from './task-tree';
 import TaskRow from './TaskRow';
 
@@ -50,7 +50,6 @@ export default function TaskBoard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   // Ids waiting for a group name; null when the dialog is closed.
   const [grouping, setGrouping] = useState<string[] | null>(null);
-  const [groupName, setGroupName] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(NO_SELECTION);
 
@@ -79,28 +78,9 @@ export default function TaskBoard() {
       return next;
     });
 
-  const { deleteTasks, setTasksPriority, groupTasks, duplicateTask, releaseGroup } =
-    useAppStore.getState();
+  const { setTasksPriority, duplicateTask, releaseGroup } = useAppStore.getState();
   // A menu action on a checked task applies to every checked task; on any other task, to it alone.
   const targets = (id: string) => (checkedIds.includes(id) ? checkedIds : [id]);
-
-  const confirmDelete = async () => {
-    if (!pendingDelete) return;
-    await deleteTasks(pendingDelete);
-    select(checkedIds.filter((id) => !pendingDelete.includes(id)));
-    setPendingDelete(null);
-  };
-
-  const submitGroup = async (event: FormEvent) => {
-    event.preventDefault();
-    const name = groupName.trim();
-    if (!name || !grouping) return;
-    if (await groupTasks(grouping, name)) {
-      setGrouping(null);
-      setGroupName('');
-      select([]);
-    }
-  };
 
   const renderNodes = (nodes: TaskNode[]) => (
     <ul aria-label="Tasks" className={expanded ? GRID_BIG : GRID}>
@@ -232,8 +212,6 @@ export default function TaskBoard() {
     </>
   );
 
-  const deleteTarget = tasks.find((task) => task.id === pendingDelete?.[0]);
-
   return (
     <section
       aria-labelledby="tasks-heading"
@@ -273,75 +251,17 @@ export default function TaskBoard() {
         <div className="flex min-h-0 flex-1 gap-3">{expanded && boardBody}</div>
       </Modal>
 
-      <Modal
-        open={pendingDelete !== null}
-        // Don't let Esc or a click outside close it while the request is running.
-        onOpenChange={(open) => !open && !busy && setPendingDelete(null)}
-        size="sm"
-        title={
-          pendingDelete?.length === 1
-            ? 'Delete this task?'
-            : `Delete ${pendingDelete?.length ?? 0} tasks?`
-        }
-        description={
-          pendingDelete?.length === 1 && deleteTarget ? (
-            <>
-              <strong className="font-semibold text-ink">{deleteTarget.name}</strong> will be
-              permanently deleted. Tasks inside a deleted group are kept.
-            </>
-          ) : (
-            'This cannot be undone. Tasks inside a deleted group are kept.'
-          )
-        }
-        footer={
-          <>
-            <Modal.Close asChild>
-              <button type="button" className="btn btn-secondary" disabled={busy}>
-                Cancel
-              </button>
-            </Modal.Close>
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={busy}
-              onClick={() => void confirmDelete()}
-            >
-              {busy ? 'Deleting…' : 'Delete'}
-            </button>
-          </>
-        }
+      <DeleteTasksDialog
+        ids={pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onDone={(deleted) => select(checkedIds.filter((id) => !deleted.includes(id)))}
       />
 
-      <Modal
-        open={grouping !== null}
-        onOpenChange={(open) => !open && !busy && setGrouping(null)}
-        size="sm"
-        title="Group tasks"
-        description={`Create a group holding ${grouping?.length ?? 0} ${grouping?.length === 1 ? 'task' : 'tasks'}. It spans their dates.`}
-      >
-        <form className="flex flex-col gap-4" onSubmit={(event) => void submitGroup(event)}>
-          <Input
-            label="Group name"
-            size="sm"
-            value={groupName}
-            maxLength={255}
-            autoComplete="off"
-            required
-            autoFocus
-            onChange={(event) => setGroupName(event.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Modal.Close asChild>
-              <button type="button" className="btn btn-secondary" disabled={busy}>
-                Cancel
-              </button>
-            </Modal.Close>
-            <button type="submit" className="btn btn-primary" disabled={busy || !groupName.trim()}>
-              {busy ? 'Grouping…' : 'Create group'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <GroupTasksDialog
+        ids={grouping}
+        onClose={() => setGrouping(null)}
+        onDone={() => select([])}
+      />
 
       {editing && (
         <EditTaskModal key={editing.id} task={editing} onClose={() => setEditingId(null)} />
