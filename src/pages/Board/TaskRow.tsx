@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { priorityLabel, TASK_PRIORITY_OPTIONS } from '../../api/task-options';
 import type { Task } from '../../api/types';
 import { ColorPalette } from '../../components/ui/ColorPalette';
@@ -205,7 +205,7 @@ export interface TaskRowProps {
 // One compact row. Left to right: order, color (click to change), name (click to rename),
 // length (click to edit the task), progress, priority (click to change). The checkbox and the
 // delete button sit on the corners and show on hover.
-export default function TaskRow({
+function TaskRow({
   task,
   outline,
   checked,
@@ -341,3 +341,10 @@ export default function TaskRow({
     </ContextMenu>
   );
 }
+
+/**
+ * Memoized: a row renders again only when its own task (or what it was given) changed, not each
+ * time the board or the chart renders. The chart rebuilds its table cells on every update, and each
+ * cell used to render its whole row again.
+ */
+export default memo(TaskRow);

@@ -19,3 +19,9 @@ export type DependencyType = NonNullable<CreateDependencyDto['type']>;
 export type Dependency = Omit<Schemas['TaskDependency'], 'fromTask' | 'toTask' | 'type'> & {
   type: DependencyType;
 };
+
+// An event of a project: a named stretch of days drawn across the timeline.
+// Like a task, a response never includes the relation (the project), so the type leaves it out.
+export type ProjectEvent = Omit<Schemas['ProjectEvent'], 'project'>;
+export type CreateEventDto = Schemas['CreateEventDto'];
+export type UpdateEventDto = Schemas['UpdateEventDto'];

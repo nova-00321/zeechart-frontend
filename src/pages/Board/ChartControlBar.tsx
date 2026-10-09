@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePicker';
 import { toIsoDate } from '../../components/ui/calendar';
 import Tooltip from '../../components/ui/Tooltip';
@@ -122,17 +122,24 @@ interface ChartControlBarProps {
   granularity: Granularity;
 }
 
-export default function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
+function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const tasks = useAppStore((state) => state.tasks);
   const zoom = useAppStore((state) => state.zoom);
   const setZoom = useAppStore((state) => state.setZoom);
   const visibleRange = useAppStore((state) => state.visibleRange);
   const setVisibleRange = useAppStore((state) => state.setVisibleRange);
+  // The Events switch is shared with the chart (it shows or hides the Events row).
+  const showEvents = useAppStore((state) => state.showEvents);
+  const setShowEvents = useAppStore((state) => state.setShowEvents);
 
   // The range the chart shows now, and the one being edited in the picker. Apply is available once
   // they differ. An edit belongs to the range it started from: when the chart's range changes by
   // itself (fit, jump to today, another project) the picker shows the new one.
-  const applied = useMemo(() => effectiveRange(tasks, visibleRange), [tasks, visibleRange]);
+  const events = useAppStore((state) => state.events);
+  const applied = useMemo(
+    () => effectiveRange(tasks, visibleRange, events),
+    [tasks, visibleRange, events],
+  );
   const appliedKey = `${applied.startTime}|${applied.endTime}`;
   const appliedRange = useMemo<DateRange>(
     () => ({ from: parseIso(applied.startTime), to: parseIso(applied.endTime) }),
@@ -210,11 +217,17 @@ export default function ChartControlBar({ onJumpToToday, granularity }: ChartCon
             key={tool.id}
             icon={tool.icon}
             label={tool.label}
-            checked={on[tool.id] ?? false}
-            onChange={(checked) => setOn((current) => ({ ...current, [tool.id]: checked }))}
+            checked={tool.id === 'events' ? showEvents : (on[tool.id] ?? false)}
+            onChange={(checked) =>
+              tool.id === 'events'
+                ? setShowEvents(checked)
+                : setOn((current) => ({ ...current, [tool.id]: checked }))
+            }
           />
         ))}
       </div>
     </div>
   );
 }
+
+export default memo(ChartControlBar);

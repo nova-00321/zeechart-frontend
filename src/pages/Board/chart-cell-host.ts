@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 
 /*
@@ -11,6 +12,12 @@ import { createRoot, type Root } from 'react-dom/client';
  * after `render()` is called, so a brand-new div is empty for a frame or two. Replacing every cell
  * on each scroll or edit made the whole list blink. Asking again for the same key hands back the
  * same div (already filled in) and only updates what it shows, so a cell is never empty.
+ *
+ * What a cell shows is also brought up to date before the browser paints. React would render it in
+ * a task of its own, after the chart's rebuild (a long task): after a drop the board and the bar
+ * already showed the new dates, and the list still showed the old ones for a few hundred ms. The
+ * render is done in a microtask (not at once: the chart can call this from inside a React effect,
+ * where React cannot render synchronously), which still runs before the next paint.
  */
 
 // Most roots kept at once. A task scrolled far away is dropped first, so a very long list
@@ -54,7 +61,14 @@ export function createCellHost(): CellHost {
         entry = { root: createRoot(element), element };
       }
       entries.set(key, entry);
-      entry.root.render(node);
+      const { root } = entry;
+      queueMicrotask(() => {
+        try {
+          flushSync(() => root.render(node));
+        } catch {
+          // The cell was released in the meantime (the task is gone, or the chart was torn down).
+        }
+      });
 
       if (entries.size > MAX_CELLS) {
         for (const [oldKey, old] of entries) {

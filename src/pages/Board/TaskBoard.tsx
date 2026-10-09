@@ -238,7 +238,9 @@ export default function TaskBoard() {
     <section
       aria-labelledby="tasks-heading"
       aria-busy={status === 'loading' || busy}
-      className="flex min-h-32 min-w-0 gap-2 rounded-xl border border-line bg-card p-3 shadow-card md:col-span-2 xl:col-span-1 xl:h-0 xl:min-h-full"
+      // Hidden on a phone (under the md breakpoint): it stays mounted, because it is what loads the
+      // tasks, and the chart shows them.
+      className="hidden min-h-32 min-w-0 gap-2 rounded-xl border border-line bg-card p-3 shadow-card md:col-span-2 md:flex xl:col-span-1 xl:h-0 xl:min-h-full"
     >
       <h2 id="tasks-heading" className="sr-only">
         Tasks ({tasks.length})

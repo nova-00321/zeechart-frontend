@@ -1,0 +1,107 @@
+import type { StateCreator } from 'zustand';
+import * as eventsApi from '../api/events';
+import { ApiError } from '../api/errors';
+import type { CreateEventDto, ProjectEvent, UpdateEventDto } from '../api/types';
+import { toast } from './toast-store';
+
+export interface EventSlice {
+  /** The events of `eventsProjectId`, the earliest first. */
+  events: ProjectEvent[];
+  /** Which project `events` belongs to; null when no project is selected. */
+  eventsProjectId: string | null;
+  fetchEvents: (projectId: string) => Promise<void>;
+  /** Forget the events, for when no project is selected. */
+  clearEvents: () => void;
+  /** Each of these resolves true when it worked; a failure is reported with a toast. */
+  createEvent: (input: CreateEventDto) => Promise<boolean>;
+  updateEvent: (id: string, patch: UpdateEventDto) => Promise<boolean>;
+  deleteEvent: (id: string) => Promise<boolean>;
+}
+
+/** User-facing text for an error. Anything that isn't an ApiError is a bug: log it, show the fallback. */
+function messageOf(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) return error.message;
+  console.error(error);
+  return fallback;
+}
+
+const byStart = (a: ProjectEvent, b: ProjectEvent) =>
+  a.startDate.localeCompare(b.startDate) || a.createdAt.localeCompare(b.createdAt);
+
+export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
+  events: [],
+  eventsProjectId: null,
+
+  fetchEvents: async (projectId) => {
+    // Switching project: drop the old project's events at once instead of showing them under the new one.
+    set((state) => ({
+      eventsProjectId: projectId,
+      events: state.eventsProjectId === projectId ? state.events : [],
+    }));
+    try {
+      const events = await eventsApi.listEvents(projectId);
+      // The user may have picked another project while this was loading: ignore the late answer.
+      if (get().eventsProjectId !== projectId) return;
+      set({ events });
+    } catch (error) {
+      if (get().eventsProjectId !== projectId) return;
+      toast.error("Couldn't load the events", {
+        description: messageOf(error, 'Something went wrong. Try again.'),
+        // Only while that project is still the one on screen: the toast outlives a project switch.
+        action: {
+          label: 'Retry',
+          onClick: () => {
+            if (get().eventsProjectId === projectId) void get().fetchEvents(projectId);
+          },
+        },
+      });
+    }
+  },
+
+  clearEvents: () => set({ events: [], eventsProjectId: null }),
+
+  createEvent: async (input) => {
+    try {
+      const event = await eventsApi.createEvent(input);
+      set((state) =>
+        state.eventsProjectId === event.projectId
+          ? { events: [...state.events, event].sort(byStart) }
+          : state,
+      );
+      return true;
+    } catch (error) {
+      toast.error("Couldn't add the event", {
+        description: messageOf(error, 'Something went wrong. Try again.'),
+      });
+      return false;
+    }
+  },
+
+  updateEvent: async (id, patch) => {
+    try {
+      const saved = await eventsApi.updateEvent(id, patch);
+      set((state) => ({
+        events: state.events.map((event) => (event.id === saved.id ? saved : event)).sort(byStart),
+      }));
+      return true;
+    } catch (error) {
+      toast.error("Couldn't save the event", {
+        description: messageOf(error, 'Something went wrong. Try again.'),
+      });
+      return false;
+    }
+  },
+
+  deleteEvent: async (id) => {
+    try {
+      await eventsApi.deleteEvent(id);
+      set((state) => ({ events: state.events.filter((event) => event.id !== id) }));
+      return true;
+    } catch (error) {
+      toast.error("Couldn't delete the event", {
+        description: messageOf(error, 'Something went wrong. Try again.'),
+      });
+      return false;
+    }
+  },
+});
