@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { savesInFlight, savesStarted } from '../api/client';
 import { ApiError } from '../api/errors';
 import * as dependenciesApi from '../api/dependencies';
 import * as tasksApi from '../api/tasks';
@@ -57,9 +58,13 @@ export interface TaskSlice {
   /**
    * Reload the tasks and links without the loading state. The server moves tasks by itself when a
    * dependency needs it (a successor pushed later, a group's tasks moved with it), so the list is
-   * read again after those changes.
+   * read again after those changes. Also after another tab's change (see live-sync).
+   *
+   * Resolves false when the answer was dropped as out of date: a drag of this tab began while it
+   * was loading, or (with `unlessSaving`) a save of this tab was out or began meanwhile. The caller
+   * may try again later.
    */
-  refreshTasks: () => Promise<void>;
+  refreshTasks: (options?: { unlessSaving?: boolean }) => Promise<boolean>;
   /**
    * Move or resize tasks on the chart. The store changes at once (the bar is already where the
    * user dropped it) and the API is called in the background; if a save fails the task goes back
@@ -248,22 +253,29 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     }
   },
 
-  refreshTasks: async () => {
+  refreshTasks: async (options) => {
     const projectId = get().tasksProjectId;
-    if (!projectId) return;
+    if (!projectId) return true;
     const startedAt = moveCount;
+    // A save of this tab out now, or started while loading, may make the answer out of date.
+    if (options?.unlessSaving && savesInFlight()) return false;
+    const savesAtStart = savesStarted();
     try {
       const [tasks, dependencies] = await Promise.all([
         tasksApi.listTasks(projectId),
         dependenciesApi.listDependencies(projectId),
       ]);
-      if (get().tasksProjectId !== projectId || startedAt !== moveCount) return;
+      if (get().tasksProjectId !== projectId) return true;
+      if (startedAt !== moveCount) return false;
+      if (options?.unlessSaving && savesStarted() !== savesAtStart) return false;
       // The server agrees with what is shown (the usual case after a drag): change nothing.
       const state = get();
-      if (sameTasks(state.tasks, tasks) && sameLinks(state.dependencies, dependencies)) return;
+      if (sameTasks(state.tasks, tasks) && sameLinks(state.dependencies, dependencies)) return true;
       set({ tasks, dependencies });
+      return true;
     } catch (error) {
       console.error(error);
+      return false;
     }
   },
 

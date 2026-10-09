@@ -7,7 +7,8 @@ import NotFound from '../pages/NotFound';
 
 export const router = createBrowserRouter([
   { path: '/', element: createElement(Auth) },
-  { path: '/board', element: createElement(Board) },
+  // /board, or /board/<project id> with that project selected (see Board/use-project-route.ts).
+  { path: '/board/:projectId?', element: createElement(Board) },
   { path: '/token-sample', element: createElement(TokenSample) },
   { path: '*', element: createElement(NotFound) },
 ]);

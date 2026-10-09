@@ -1,9 +1,18 @@
+import { useEffect } from 'react';
+import { startLiveSync } from '../../store/live-sync';
 import AddTaskBoard from './AddTaskBoard';
 import ChartBoard from './ChartBoard';
 import ProjectBoardSection from './ProjectBoardSection';
 import TaskBoard from './TaskBoard';
+import ThemeSwitch from './ThemeSwitch';
+import { useProjectRoute } from './use-project-route';
 
 const Board = () => {
+  // Others' changes to the open project show up here without a reload (see live-sync).
+  useEffect(() => startLiveSync(), []);
+  // The selected project and the address (/board/<project id>) follow each other.
+  useProjectRoute();
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-line bg-page">
@@ -11,6 +20,9 @@ const Board = () => {
           <h1 className="text-title text-ink">
             Zee<span className="text-accent-strong">Chart</span>
           </h1>
+          <div className="ml-auto">
+            <ThemeSwitch />
+          </div>
         </div>
       </header>
 
