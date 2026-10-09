@@ -1076,7 +1076,8 @@ export default function ChartBoard({
                   collapsed={!isExpanded(ganttRef.current?.getInstance(), item.id)}
                   checked={false}
                   onToggleChecked={noop}
-                  onEdit={setEditingId}
+                  // Locked: nothing in the row may open the editor, whatever calls onEdit.
+                  onEdit={locked ? noop : setEditingId}
                   onDelete={noop}
                   onDuplicate={noop}
                   onGroup={noop}
