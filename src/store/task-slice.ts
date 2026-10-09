@@ -41,7 +41,15 @@ export interface TaskSlice {
   /** Forget the tasks, for when no project is selected. */
   clearTasks: () => void;
   /** Resolves true when the task was created. */
-  createTask: (input: CreateTaskDto) => Promise<boolean>;
+  /** Resolves with the new task, or null when it could not be added (a toast says why). */
+  createTask: (input: CreateTaskDto) => Promise<Task | null>;
+  /**
+   * Put a task at `index` among the tasks of `parentId` (null: the top level). Shown at once and
+   * saved; on failure it goes back and a toast says why. Resolves true when it was saved.
+   */
+  moveTaskTo: (id: string, parentId: string | null, index: number) => Promise<boolean>;
+  /** Make a task a task, a milestone or a group. Resolves true when saved; a toast says why not. */
+  changeTaskType: (id: string, type: TaskType) => Promise<boolean>;
   /** True while a delete, priority or group request for selected tasks is running. */
   tasksBusy: boolean;
   /** Save changes to one task and put the saved task in the list. Resolves true when saved. */
@@ -129,6 +137,10 @@ const sameLinks = (a: readonly Dependency[], b: readonly Dependency[]) =>
     );
   });
 
+/** The order of a level, as the server keeps it: order, then creation, then id. */
+const byPlace = (a: Task, b: Task) =>
+  a.order - b.order || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+
 // Counts the saves sent per task. Several drags of one task can be in flight at once; only the
 // newest one may overwrite the store with its answer or put the old dates back.
 const saveCounter = new Map<string, number>();
@@ -195,7 +207,7 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     }),
 
   createTask: async (input) => {
-    if (get().taskCreating) return false;
+    if (get().taskCreating) return null;
     set({ taskCreating: true });
     try {
       const task = await tasksApi.createTask(input);
@@ -206,13 +218,13 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
         taskCreating: false,
       }));
       toast.success('Task added', { description: `“${task.name}” was added.` });
-      return true;
+      return task;
     } catch (error) {
       set({ taskCreating: false });
       toast.error("Couldn't add the task", {
         description: messageOf(error, 'Something went wrong. Try again.'),
       });
-      return false;
+      return null;
     }
   },
 
@@ -468,13 +480,78 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
     });
   },
 
+  moveTaskTo: async (id, parentId, index) => {
+    const before = get().tasks;
+    const task = before.find((candidate) => candidate.id === id);
+    if (!task) return false;
+    // The level it goes to, in its new order, numbered 1, 2, 3... as the server will.
+    const level = before
+      .filter((candidate) => candidate.parentId === parentId && candidate.id !== id)
+      .sort(byPlace);
+    level.splice(Math.min(index, level.length), 0, task);
+    const orderOf = new Map(level.map((item, position) => [item.id, position + 1]));
+    // Nothing to do when it is already there.
+    if (task.parentId === parentId && level.every((item) => item.order === orderOf.get(item.id))) {
+      return true;
+    }
+    // Counts as a drag: a reload that began before it must not put the old order back.
+    moveCount++;
+    set((state) => ({
+      tasks: state.tasks.map((candidate) => {
+        // A plain task it goes into becomes a group (the server does the same).
+        if (candidate.id === parentId && candidate.type === 'task') {
+          return { ...candidate, type: 'group' };
+        }
+        return orderOf.has(candidate.id)
+          ? {
+              ...candidate,
+              parentId: candidate.id === id ? parentId : candidate.parentId,
+              order: orderOf.get(candidate.id)!,
+            }
+          : candidate;
+      }),
+    }));
+    try {
+      await tasksApi.moveTask(id, parentId, index);
+      // The groups it left and joined were fitted to their tasks: show the stored dates.
+      await get().refreshTasks();
+      return true;
+    } catch (error) {
+      set({ tasks: before });
+      toast.error("Couldn't move the task", {
+        description: messageOf(error, 'It went back to where it was.'),
+      });
+      void get().refreshTasks();
+      return false;
+    }
+  },
+
+  changeTaskType: async (id, type) => {
+    try {
+      const saved = await tasksApi.changeTaskType(id, type);
+      set((state) => ({ tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) }));
+      // A milestone is one day: its end (and the groups around it) may have changed.
+      await get().refreshTasks();
+      return true;
+    } catch (error) {
+      toast.error("Couldn't change the type", {
+        description: messageOf(error, 'Something went wrong. Try again.'),
+      });
+      return false;
+    }
+  },
+
   duplicateTask: async (id) => {
     const { tasks, tasksProjectId, tasksBusy } = get();
     const root = tasks.find((task) => task.id === id);
     if (tasksBusy || !root || !tasksProjectId) return false;
     set({ tasksBusy: true });
     // Parents are created before their children, so the copies can point at the new parent ids.
-    const copyTree = async (source: Task, parentId: string | null, name: string) => {
+    const copyTree = async (
+      source: Task,
+      parentId: string | null,
+      name: string,
+    ): Promise<string> => {
       const copy = await tasksApi.createTask({
         name,
         description: source.description ?? undefined,
@@ -493,9 +570,15 @@ export const createTaskSlice: StateCreator<TaskSlice> = (set, get) => ({
       for (const child of tasks.filter((task) => task.parentId === source.id)) {
         await copyTree(child, copy.id, child.name);
       }
+      return copy.id;
     };
     try {
-      await copyTree(root, root.parentId, `${root.name} (copy)`.slice(0, 255));
+      const copyId = await copyTree(root, root.parentId, `${root.name} (copy)`.slice(0, 255));
+      // Right after the original, not at the end of the list.
+      const level = tasks.filter((task) => task.parentId === root.parentId).sort(byPlace);
+      const after = level.findIndex((task) => task.id === root.id) + 1;
+      await tasksApi.moveTask(copyId, root.parentId, after);
+      await get().refreshTasks();
       set({ tasksBusy: false });
       toast.success('Task duplicated');
       return true;

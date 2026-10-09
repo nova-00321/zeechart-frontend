@@ -8,10 +8,8 @@ import { DEFAULT_ZOOM } from '../../store/chart-view-slice';
 import {
   ExpandIcon,
   FlagIcon,
-  LinkIcon,
   LockIcon,
   MagnetIcon,
-  PercentIcon,
   RowsIcon,
   TodayIcon,
   ZoomInIcon,
@@ -19,7 +17,8 @@ import {
 import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './chart-view';
 
 // The toolbar above the chart. Zoom, the date range and "jump to today" work on the chart through
-// the store (see chart-view-slice.ts). The other tool switches are only the look for now.
+// the store (see chart-view-slice.ts), and so do the switches: Snap, Events, Lock (nothing in the
+// chart can be changed) and Half (rows half as tall).
 
 const DAY_MS = 86_400_000;
 
@@ -106,13 +105,12 @@ function ToolSwitch({
   );
 }
 
-const TOOLS = [
-  { id: 'link', label: 'Link', icon: <LinkIcon />, on: false },
-  { id: 'snap', label: 'Snap', icon: <MagnetIcon />, on: false },
-  { id: 'events', label: 'Events', icon: <FlagIcon />, on: true },
-  { id: 'lock', label: 'Lock', icon: <LockIcon />, on: false },
-  { id: 'half', label: 'Half', icon: <RowsIcon />, on: false },
-  { id: 'progress', label: 'Progress', icon: <PercentIcon />, on: false },
+type ToolId = 'snap' | 'events' | 'lock' | 'half';
+const TOOLS: { id: ToolId; label: string; icon: ReactNode }[] = [
+  { id: 'snap', label: 'Snap', icon: <MagnetIcon /> },
+  { id: 'events', label: 'Events', icon: <FlagIcon /> },
+  { id: 'lock', label: 'Lock', icon: <LockIcon /> },
+  { id: 'half', label: 'Half', icon: <RowsIcon /> },
 ];
 
 interface ChartControlBarProps {
@@ -131,6 +129,19 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   // The Events switch is shared with the chart (it shows or hides the Events row).
   const showEvents = useAppStore((state) => state.showEvents);
   const setShowEvents = useAppStore((state) => state.setShowEvents);
+  // So is the Snap switch (a dragged bar snaps to the other tasks' edges).
+  const snapEnabled = useAppStore((state) => state.snapEnabled);
+  const setSnapEnabled = useAppStore((state) => state.setSnapEnabled);
+  const chartLocked = useAppStore((state) => state.chartLocked);
+  const setChartLocked = useAppStore((state) => state.setChartLocked);
+  const halfRows = useAppStore((state) => state.halfRows);
+  const setHalfRows = useAppStore((state) => state.setHalfRows);
+  const switches: Record<ToolId, { checked: boolean; set: (checked: boolean) => void }> = {
+    snap: { checked: snapEnabled, set: setSnapEnabled },
+    events: { checked: showEvents, set: setShowEvents },
+    lock: { checked: chartLocked, set: setChartLocked },
+    half: { checked: halfRows, set: setHalfRows },
+  };
 
   // The range the chart shows now, and the one being edited in the picker. Apply is available once
   // they differ. An edit belongs to the range it started from: when the chart's range changes by
@@ -149,10 +160,6 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const editing = edit !== null && edit.base === appliedKey;
   const shown = editing ? edit.range : appliedRange;
   const complete = Boolean(shown?.from && shown.to);
-
-  const [on, setOn] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(TOOLS.map((tool) => [tool.id, tool.on])),
-  );
 
   return (
     <div
@@ -217,12 +224,8 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
             key={tool.id}
             icon={tool.icon}
             label={tool.label}
-            checked={tool.id === 'events' ? showEvents : (on[tool.id] ?? false)}
-            onChange={(checked) =>
-              tool.id === 'events'
-                ? setShowEvents(checked)
-                : setOn((current) => ({ ...current, [tool.id]: checked }))
-            }
+            checked={switches[tool.id].checked}
+            onChange={switches[tool.id].set}
           />
         ))}
       </div>

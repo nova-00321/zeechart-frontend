@@ -1,7 +1,8 @@
 /*
  * Floating layers: menus (Dropdown, Context menu; Select later), dialogs and
- * tooltips. z-index bands: menus 200 · dialogs 300 · popovers 3000 · tooltips 4000 · toasts 5000
- * (popovers sit above dialogs so a date picker works inside a Modal).
+ * tooltips. z-index bands: dialogs 300 · popovers 3000 · menus 3500 · tooltips 4000 · toasts 5000
+ * (popovers and menus sit above dialogs, so a date picker, a Select or a Dropdown works inside a
+ * Modal; a menu opened from a popover still shows above it).
  * Styled through the data-* attributes Radix sets, so keyboard and mouse
  * highlighting look identical:
  *   data-highlighted  item under the pointer or keyboard focus
@@ -18,9 +19,9 @@
   }
 }
 
-/* Menu panel. z-index 200 = the reference's band for menus and dropdowns. */
+/* Menu panel (Select, Dropdown, context menus). Above dialogs and popovers: see the bands above. */
 @utility surface-menu {
-  z-index: 200;
+  z-index: 3500;
   min-width: 10rem;
   max-height: var(
     --radix-dropdown-menu-content-available-height,

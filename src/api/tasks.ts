@@ -60,6 +60,40 @@ export async function updateTask(id: string, body: UpdateTaskDto): Promise<Task>
 }
 
 /** PATCH /tasks/:id/parent: move a task under a group, or pass null to make it top-level. */
+/**
+ * PATCH /tasks/:id/move: put the task at `index` among the tasks of `parentId` (null: the top
+ * level). The server numbers that level again, and fits the groups when the parent changed.
+ */
+export async function moveTask(id: string, parentId: string | null, index: number): Promise<Task> {
+  const { data, error, response } = await request(() =>
+    api.PATCH('/tasks/{id}/move', { params: { path: { id } }, body: { parentId, index } }),
+  );
+  if (data === undefined) {
+    throw new ApiError(
+      failureMessage(response.status, error, "Couldn't move the task."),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** PATCH /tasks/:id/type. A group with tasks in it cannot become a task (400 says so). */
+export async function changeTaskType(
+  id: string,
+  type: 'task' | 'milestone' | 'group',
+): Promise<Task> {
+  const { data, error, response } = await request(() =>
+    api.PATCH('/tasks/{id}/type', { params: { path: { id } }, body: { type } }),
+  );
+  if (data === undefined) {
+    throw new ApiError(
+      failureMessage(response.status, error, "Couldn't change the task's type."),
+      response.status,
+    );
+  }
+  return data;
+}
+
 export async function setTaskParent(id: string, parentId: string | null): Promise<Task> {
   const { data, error, response } = await request(() =>
     api.PATCH('/tasks/{id}/parent', { params: { path: { id } }, body: { parentId } }),

@@ -19,9 +19,18 @@ export interface ChartViewSlice {
   visibleRange: DateSpan | null;
   /** Whether the Events row (and the events drawn on the chart) is shown: the toolbar's switch. */
   showEvents: boolean;
+  /** Whether a dragged bar snaps to the other tasks' edges: the toolbar's Snap switch. */
+  snapEnabled: boolean;
+  /** The toolbar's Lock switch: on, the chart only shows the plan (nothing in it can be changed). */
+  chartLocked: boolean;
+  /** The toolbar's Half switch: rows half as tall, so twice as many tasks fit. */
+  halfRows: boolean;
   setZoom: (zoom: number) => void;
   setVisibleRange: (range: DateSpan | null) => void;
   setShowEvents: (show: boolean) => void;
+  setSnapEnabled: (snap: boolean) => void;
+  setChartLocked: (locked: boolean) => void;
+  setHalfRows: (half: boolean) => void;
 }
 
 // The view lives in the store, not in the chart's own state, so the toolbar and the chart share it
@@ -30,7 +39,13 @@ export const createChartViewSlice: StateCreator<ChartViewSlice> = (set) => ({
   zoom: DEFAULT_ZOOM,
   visibleRange: null,
   showEvents: true,
+  snapEnabled: true,
+  chartLocked: false,
+  halfRows: false,
   setZoom: (zoom) => set({ zoom: Math.min(100, Math.max(0, zoom)) }),
   setVisibleRange: (visibleRange) => set({ visibleRange }),
   setShowEvents: (showEvents) => set({ showEvents }),
+  setSnapEnabled: (snapEnabled) => set({ snapEnabled }),
+  setChartLocked: (chartLocked) => set({ chartLocked }),
+  setHalfRows: (halfRows) => set({ halfRows }),
 });
