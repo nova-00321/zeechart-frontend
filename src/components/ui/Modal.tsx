@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 /*
  * Modal dialog. Radix handles the focus trap, focus return, Esc, outside
- * click, scroll lock and ARIA; styles come from src/styles/overlays.css.
+ * click, scroll lock and ARIA; styles come from src/theme/overlays.css.
  *
  *   <Modal
  *     trigger={<button className="btn btn-danger">Delete</button>}

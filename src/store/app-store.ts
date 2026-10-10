@@ -1,18 +1,30 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import { createChartViewSlice, type ChartViewSlice } from './chart-view-slice';
-import { createEventSlice, type EventSlice } from './event-slice';
-import { createProjectSlice, type ProjectSlice } from './project-slice';
-import { createTaskSlice, type TaskSlice } from './task-slice';
-import { createAuthSlice, type AuthSlice } from './auth-store';
+// The store puts the features' slices together, so it imports the slice files themselves: going
+// through a feature's index.ts would also load its components, which import the store (a cycle).
+import { createChartViewSlice, type ChartViewSlice } from '../features/chart/chart-view-slice';
+import {
+  createDependencySlice,
+  type DependencySlice,
+} from '../features/dependencies/dependency-slice';
+import { createEventSlice, type EventSlice } from '../features/events/event-slice';
+import { createProjectSlice, type ProjectSlice } from '../features/projects/project-slice';
+import { createTaskSlice, type TaskSlice } from '../features/tasks/task-slice';
+import { createAuthSlice, type AuthSlice } from '../features/auth/auth-store';
 
-type AppState = AuthSlice & ProjectSlice & TaskSlice & ChartViewSlice & EventSlice;
+type AppState = AuthSlice &
+  ProjectSlice &
+  TaskSlice &
+  DependencySlice &
+  ChartViewSlice &
+  EventSlice;
 
 export const useAppStore = create<AppState>()(
   devtools((...a) => ({
     ...createAuthSlice(...a),
     ...createProjectSlice(...a),
     ...createTaskSlice(...a),
+    ...createDependencySlice(...a),
     ...createChartViewSlice(...a),
     ...createEventSlice(...a),
   })),

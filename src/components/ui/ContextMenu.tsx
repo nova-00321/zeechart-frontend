@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 /*
  * Right-click menu (long-press on touch). Same look and keyboard behavior as
- * Dropdown: the menu classes in src/styles/overlays.css are shared.
+ * Dropdown: the menu classes in src/theme/overlays.css are shared.
  *
  *   <ContextMenu menu={
  *     <>

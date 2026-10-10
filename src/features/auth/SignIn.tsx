@@ -1,0 +1,84 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { Input } from '../../components/ui/Input';
+import { signIn } from './session';
+import { emailError } from './auth-rules';
+import { AuthLayout, FormError } from './AuthLayout';
+import { PasswordField } from './PasswordField';
+import { returnPath } from './return-path';
+
+export default function SignIn() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  // Mistakes show once the form was sent, and then follow the typing.
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  const errors = {
+    email: emailError(email),
+    password: password ? undefined : 'Enter your password.',
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setTried(true);
+    setRefused(null);
+    if (errors.email) return emailRef.current?.focus();
+    if (errors.password) return passwordRef.current?.focus();
+    setBusy(true);
+    const message = await signIn({ email: email.trim(), password });
+    setBusy(false);
+    if (message) {
+      setRefused(message);
+      passwordRef.current?.select();
+      return;
+    }
+    void navigate(returnPath(location.state), { replace: true });
+  };
+
+  return (
+    <AuthLayout
+      title="Sign in"
+      subtitle="Welcome back. Sign in to see your projects."
+      footer={
+        <>
+          New to ZeeChart?{' '}
+          <Link to="/signup" state={location.state} className="font-medium text-accent-strong">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+        <Input
+          ref={emailRef}
+          label="Email"
+          type="email"
+          autoComplete="email"
+          autoFocus
+          value={email}
+          error={tried ? errors.email : undefined}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <PasswordField
+          ref={passwordRef}
+          label="Password"
+          autoComplete="current-password"
+          value={password}
+          error={tried ? errors.password : undefined}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <FormError message={refused} />
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+    </AuthLayout>
+  );
+}

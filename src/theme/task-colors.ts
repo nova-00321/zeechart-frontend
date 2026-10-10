@@ -1,5 +1,5 @@
 // Colors a task can have. Tasks store the hex string, so these are fixed values: the light-mode
-// values of the categorical chart tokens (--zc-chart-1 to -8 in src/styles/theme.css), in their
+// values of the categorical chart tokens (--zc-chart-1 to -8 in src/theme/theme.css), in their
 // fixed order. Keep in sync with that file.
 
 export interface TaskColor {
