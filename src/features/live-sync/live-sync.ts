@@ -4,6 +4,7 @@ import { getToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 import type { LiveMember } from '../chart/chart-view-slice';
+import { anchorAt, type CursorAnchor } from './cursor-anchors';
 import { CURSOR_AREA, liveCursors, type LiveCursor } from './live-cursors';
 import { sharingOn } from './sharing';
 
@@ -53,7 +54,8 @@ const EVERYTHING: Reload[] = ['tasks', 'events', 'projects'];
 const CURSOR_MS = 50;
 
 /** Where someone else in the project points (see backend docs/realtime.md). */
-type CursorMessage = Omit<LiveCursor, 'x' | 'y'> & {
+type CursorMessage = Omit<LiveCursor, 'x' | 'y' | 'at'> & {
+  at?: CursorAnchor;
   projectId: string;
   x: number | null;
   y: number | null;
@@ -281,20 +283,34 @@ export function startLiveSync(): () => void {
         name: message.name,
         x: message.x,
         y: message.y,
+        at: message.at,
       });
   });
-  // This tab's pointer, as fractions of the board area, at most every CURSOR_MS (the last position
-  // is always sent). Hidden when it leaves the board or the window.
+  // This tab's pointer, at most every CURSOR_MS (the last position is always sent): what it is over
+  // (cursor-anchors.ts: a day and row of the chart, a task, a card), and as a fallback fractions of
+  // the board area. Worked out when it is sent, so a scroll of the chart under a still pointer is
+  // sent too. Hidden when it leaves the board or the window.
   let sentAt = 0;
   let shown = false;
-  let next: { x: number; y: number } | null = null;
+  let pointer: { clientX: number; clientY: number; target: Element | null } | null = null;
   let cursorTimer: ReturnType<typeof setTimeout> | undefined;
+  const cursorNow = () => {
+    if (!pointer) return null;
+    const box = document.querySelector(CURSOR_AREA)?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return null;
+    const x = (pointer.clientX - box.left) / box.width;
+    const y = (pointer.clientY - box.top) / box.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    const at = anchorAt(pointer.clientX, pointer.clientY, pointer.target);
+    return at ? { x, y, at } : { x, y };
+  };
   const sendCursor = () => {
     cursorTimer = undefined;
     if (!socket.connected || !selected()) return;
     sentAt = Date.now();
-    if (next) {
-      socket.volatile.emit('cursor', next);
+    const cursor = cursorNow();
+    if (cursor) {
+      socket.volatile.emit('cursor', cursor);
       shown = true;
     } else if (shown) {
       // A hide must arrive: not volatile.
@@ -302,8 +318,8 @@ export function startLiveSync(): () => void {
       shown = false;
     }
   };
-  const pointAt = (place: { x: number; y: number } | null) => {
-    next = place;
+  const pointAt = (place: typeof pointer) => {
+    pointer = place;
     if (!place && !shown) return;
     if (cursorTimer) return;
     const wait = Math.max(0, CURSOR_MS - (Date.now() - sentAt));
@@ -311,19 +327,24 @@ export function startLiveSync(): () => void {
   };
   const onPointerMove = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
-    const area = document.querySelector(CURSOR_AREA);
-    const box = area?.getBoundingClientRect();
-    if (!box || box.width === 0 || box.height === 0) return pointAt(null);
-    const x = (event.clientX - box.left) / box.width;
-    const y = (event.clientY - box.top) / box.height;
-    pointAt(x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null);
+    pointAt({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      target: event.target instanceof Element ? event.target : null,
+    });
   };
   const onPointerOut = (event: PointerEvent) => {
     // Out of the window (no element under it any more).
     if (!event.relatedTarget) pointAt(null);
   };
+  // The chart scrolls under a still pointer (wheel, its scrollbar): the day under it changed.
+  const onScroll = () => {
+    if (pointer) requestAnimationFrame(() => pointAt(pointer));
+  };
   const hideCursor = () => pointAt(null);
   window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('wheel', onScroll, { passive: true });
+  window.addEventListener('scroll', onScroll, { passive: true, capture: true });
   document.addEventListener('pointerout', onPointerOut);
   window.addEventListener('blur', hideCursor);
 
@@ -341,6 +362,8 @@ export function startLiveSync(): () => void {
     window.removeEventListener('pointercancel', release, true);
     window.removeEventListener('blur', release);
     window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('wheel', onScroll);
+    window.removeEventListener('scroll', onScroll, { capture: true });
     document.removeEventListener('pointerout', onPointerOut);
     window.removeEventListener('blur', hideCursor);
     clearTimeout(cursorTimer);

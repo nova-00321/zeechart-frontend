@@ -221,6 +221,7 @@ export default function TaskBoard() {
   return (
     <section
       aria-labelledby="tasks-heading"
+      data-cursor-anchor="card:tasks"
       aria-busy={status === 'loading' || busy}
       // Hidden on a phone (under the md breakpoint): it stays mounted, because it is what loads the
       // tasks, and the chart shows them.

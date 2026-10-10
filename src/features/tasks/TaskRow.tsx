@@ -262,6 +262,9 @@ function TaskRow({
 
   const row = (
     <div
+      // In the task board, a live cursor over this task is shown over it on every screen (in the
+      // chart the chart places it: cursor-anchors.ts).
+      data-cursor-anchor={inChart ? undefined : `task:${task.id}`}
       className={`group/row @container/row relative flex min-w-0 items-center rounded-md border-l-4 px-2 ${
         compact ? 'gap-1 py-0 text-caption [&_.size-5]:size-4' : 'gap-1.5 py-1.5'
       } ${

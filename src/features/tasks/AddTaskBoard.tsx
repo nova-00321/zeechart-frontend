@@ -53,6 +53,7 @@ export default function AddTaskBoard() {
   return (
     <form
       aria-labelledby="add-task-heading"
+      data-cursor-anchor="card:add-task"
       className="@container flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-card px-3 py-2.5 shadow-card"
       onSubmit={(event) => {
         event.preventDefault();

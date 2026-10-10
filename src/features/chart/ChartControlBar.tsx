@@ -172,6 +172,7 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   return (
     <div
       role="toolbar"
+      data-cursor-anchor="chart:toolbar"
       aria-label="Chart controls"
       className="flex items-center gap-x-4 border-b border-line px-card-x py-2"
     >

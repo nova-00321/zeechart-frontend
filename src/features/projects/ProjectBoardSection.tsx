@@ -195,6 +195,8 @@ export default function ProjectBoardSection() {
   return (
     <section
       aria-labelledby="projects-heading"
+      // Live cursors point at this card on every screen (features/live-sync/cursor-anchors.ts).
+      data-cursor-anchor="card:projects"
       aria-busy={loading}
       className="@container flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-card px-card-x py-card-y shadow-card"
     >

@@ -1,3 +1,5 @@
+import type { CursorAnchor } from './cursor-anchors';
+
 // Where the others in the project are pointing (live-sync.ts fills it from the server's `cursor`
 // messages; LiveCursors draws it). Not in the app store on purpose: it changes many times a second,
 // and only the cursor layer should render for it (see chart-hover.ts for the same reason).
@@ -7,9 +9,11 @@ export interface LiveCursor {
   id: string;
   userId: string;
   name: string;
-  /** Fractions (0..1) of the board area. */
+  /** Fractions (0..1) of the board area: where it is when `at` can't be found here. */
   x: number;
   y: number;
+  /** What it is over (cursor-anchors.ts), shown over the same thing on this screen. */
+  at?: CursorAnchor;
 }
 
 let cursors: readonly LiveCursor[] = [];

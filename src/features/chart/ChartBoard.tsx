@@ -1,6 +1,8 @@
 import { XGanttReact, type ILink, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
 import '@xpyjs/gantt-react/style.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { registerChartAnchors } from '../live-sync';
+import { chartAnchors } from './chart-cursor-anchors';
 import type { Dependency, DependencyType, ProjectEvent, Task } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
 import { useAppStore } from '../../store/app-store';
@@ -285,6 +287,21 @@ export default function ChartBoard({
   // --- Zoom, range, today and panning ---------------------------------------------------------
   const viewportWidth = useCallback(() => (frameRef.current?.clientWidth ?? 0) - tableWidth(), []);
   const instanceOf = useCallback(() => ganttRef.current?.getInstance() ?? undefined, []);
+
+  // Others' pointers over the chart are sent as a day and a row, and shown at that day and row here
+  // (live cursors: screens differ in size, zoom, scroll and folded groups).
+  useEffect(
+    () =>
+      registerChartAnchors(
+        chartAnchors({
+          frame: () => frameRef.current,
+          instance: instanceOf,
+          headerHeight: HEADER_HEIGHT,
+          rowHeight: currentRowHeight,
+        }),
+      ),
+    [instanceOf],
+  );
 
   // Zooming keeps the day in the middle of the view in the middle. It is read the moment the zoom
   // changes (before the chart is laid out again) and put back once the new scale is in place.
@@ -1239,6 +1256,7 @@ export default function ChartBoard({
   return (
     <section
       aria-label="Chart"
+      data-cursor-anchor="card:chart"
       // Full screen sits under menus (200), dialogs (300), popovers and tooltips.
       className={`flex min-h-80 flex-1 flex-col overflow-hidden bg-card ${
         expanded ? 'fixed inset-0 z-[100]' : 'relative rounded-xl border border-line shadow-card'
