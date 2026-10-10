@@ -32,10 +32,11 @@ export interface ChartViewSlice {
    */
   liveSharing: boolean;
   /**
-   * Who has the selected project open right now (live-sync.ts): their tabs' client ids, in the
-   * order they came, this tab included. Empty while not sharing or not connected.
+   * Who has the selected project open right now (live-sync.ts): one entry per tab (its client id,
+   * and who is signed in there), in the order they came, this tab included. Empty while not
+   * sharing or not connected.
    */
-  liveMembers: string[];
+  liveMembers: LiveMember[];
   setZoom: (zoom: number) => void;
   setVisibleRange: (range: DateSpan | null) => void;
   setShowEvents: (show: boolean) => void;
@@ -43,7 +44,14 @@ export interface ChartViewSlice {
   setChartLocked: (locked: boolean) => void;
   setHalfRows: (half: boolean) => void;
   setLiveSharing: (on: boolean) => void;
-  setLiveMembers: (members: string[]) => void;
+  setLiveMembers: (members: LiveMember[]) => void;
+}
+
+/** One tab that has the project open (the server's presence list). */
+export interface LiveMember {
+  id: string;
+  userId: string;
+  name: string;
 }
 
 // The view lives in the store, not in the chart's own state, so the toolbar and the chart share it

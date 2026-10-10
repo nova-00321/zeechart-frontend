@@ -27,12 +27,18 @@ export function useProjectRoute() {
   useEffect(() => {
     address.current = inAddress;
   }, [inAddress]);
+  // The project just unselected: the address is on its way off it (below). One that left the list
+  // (deleted, or you were removed from it) was already told where that was noticed, so the address
+  // still pointing at it for a moment is not "not found".
+  const unselected = useRef<string | null>(null);
 
   // Address to selection.
   useEffect(() => {
     if (status !== 'ready') return;
     const { selectedProjectId, selectProject } = useAppStore.getState();
     if (inAddress === selectedProjectId) return;
+    if (inAddress !== null && inAddress === unselected.current) return;
+    unselected.current = null;
     if (inAddress === null) {
       // /board with a project selected: the address follows the selection (below) instead.
       if (selectedProjectId) void navigate(boardPath(selectedProjectId), { replace: true });
@@ -54,6 +60,7 @@ export function useProjectRoute() {
       useAppStore.subscribe((state, previous) => {
         const id = state.selectedProjectId;
         if (id === previous.selectedProjectId || id === address.current) return;
+        if (id === null) unselected.current = previous.selectedProjectId;
         // Picked: a new entry. Unselected (the project is gone): replace, Back must not lead there.
         void navigate(boardPath(id), { replace: id === null });
       }),

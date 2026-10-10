@@ -1,7 +1,11 @@
 import { io } from 'socket.io-client';
 import { CLIENT_ID, onSaveDone, savesInFlight } from '../../api/client';
+import { getToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
+import type { LiveMember } from '../chart/chart-view-slice';
+import { CURSOR_AREA, liveCursors, type LiveCursor } from './live-cursors';
+import { sharingOn } from './sharing';
 
 // Live project sync: when someone else saves a change to the project on screen, the server says so
 // over socket.io and this tab loads what changed again (backend docs/realtime.md). The message only
@@ -13,9 +17,13 @@ import { toast } from '../../store/toast-store';
 // rows, events, links, panning) and while a save of this tab is out; the store also drops a reload
 // a save overtook (unlessSaving), and it is tried again. Several messages close together make one
 // reload of each kind. Invisible when it works: no spinner, no toast (except for a project that
-// someone else deleted while it was open).
+// someone else deleted, or that you were removed from, while it was open).
+//
+// The socket signs in with the same token as the API, and only a member of a project may follow
+// it. It also hears about your own memberships in any project (invited, role changed, removed):
+// those reload the project list, which carries your role and your invitations.
 
-type Entity = 'project' | 'task' | 'dependency' | 'event';
+type Entity = 'project' | 'task' | 'dependency' | 'event' | 'member';
 interface ChangeMessage {
   projectId: string;
   entity: Entity;
@@ -23,32 +31,50 @@ interface ChangeMessage {
   id?: string;
 }
 
-/** Who has a project open: tabs' client ids (or guest:<socket id>), in the order they came. */
+/** Who has a project open: one entry per tab (and who is signed in there), in the order they came. */
 interface PresenceMessage {
   projectId: string;
-  members: string[];
+  members: LiveMember[];
 }
 
-type Reload = 'tasks' | 'events' | 'projects';
+type Reload = 'tasks' | 'events' | 'projects' | 'members';
 // Tasks and links load together: a link change can move tasks, and the reverse.
 const RELOADS: Record<Entity, Reload[]> = {
   task: ['tasks'],
   dependency: ['tasks'],
   event: ['events'],
   project: ['projects'],
+  // Your role in it, or whether it is yours at all (and the invitations); and its members list.
+  member: ['projects', 'members'],
 };
 const EVERYTHING: Reload[] = ['tasks', 'events', 'projects'];
+
+/** This tab's pointer is sent at most this often (the server takes one every 30 ms at most). */
+const CURSOR_MS = 50;
+
+/** Where someone else in the project points (see backend docs/realtime.md). */
+type CursorMessage = Omit<LiveCursor, 'x' | 'y'> & {
+  projectId: string;
+  x: number | null;
+  y: number | null;
+};
 
 /** Messages within this many milliseconds share one reload. */
 const QUIET_MS = 150;
 /** A reload dropped as out of date (see above) is tried again after this long. */
 const RETRY_MS = 400;
+/**
+ * Someone who closed the project is said to have left only if they are not back within this long:
+ * a reload, or a dropped connection, is not leaving.
+ */
+const LEFT_MS = 3000;
 
 /** Connects and follows the selected project. Returns the function that stops it all. */
 export function startLiveSync(): () => void {
   // Connected only while the toolbar's Share switch is on (see below).
   const socket = io(import.meta.env.VITE_API_BASE_URL, {
-    auth: { clientId: CLIENT_ID },
+    // Read at each connect, so a reconnect uses the token of now.
+    auth: (send) => send({ token: getToken(), clientId: CLIENT_ID }),
     autoConnect: false,
   });
   const pending = new Set<Reload>();
@@ -58,8 +84,39 @@ export function startLiveSync(): () => void {
   // Whether changes may have been missed: after a dropped connection, or while Share was off
   // (from the start too). The next connect catches up once.
   let missed = false;
+  // Projects already announced as deleted: their disappearing needs no second notice.
+  const announced = new Set<string>();
 
   const selected = () => useAppStore.getState().selectedProjectId;
+  const sharing = () => sharingOn(useAppStore.getState());
+
+  // --- Someone left ------------------------------------------------------------------------------
+  // People (not tabs) who had the project open and are gone from it: told after LEFT_MS unless back.
+  const leaving = new Map<string, ReturnType<typeof setTimeout>>();
+  const forgetLeaving = () => {
+    leaving.forEach((wait) => clearTimeout(wait));
+    leaving.clear();
+  };
+  const watchLeaving = (before: LiveMember[], now: LiveMember[]) => {
+    const me = useAppStore.getState().user?.id;
+    const here = new Set(now.map((member) => member.userId));
+    here.forEach((userId) => {
+      clearTimeout(leaving.get(userId));
+      leaving.delete(userId);
+    });
+    for (const { userId, name } of before) {
+      if (userId === me || here.has(userId) || leaving.has(userId)) continue;
+      const projectId = selected();
+      leaving.set(
+        userId,
+        setTimeout(() => {
+          leaving.delete(userId);
+          if (selected() === projectId)
+            toast.info(`${name} left`, { description: 'They closed this project.' });
+        }, LEFT_MS),
+      );
+    }
+  };
 
   // --- The room of the project on screen -------------------------------------------------------
   // Only while connected: socket.io would keep the message and send it on reconnect, out of date
@@ -86,6 +143,8 @@ export function startLiveSync(): () => void {
     if (state.selectedProjectId === previous.selectedProjectId) return;
     // What was waiting was about the other project, and so were its members.
     pending.clear();
+    forgetLeaving();
+    liveCursors.clear();
     useAppStore.getState().setLiveMembers([]);
     join(state.selectedProjectId);
   });
@@ -96,16 +155,25 @@ export function startLiveSync(): () => void {
     if (missed) queue(EVERYTHING);
     missed = false;
   });
+  // Refused (the token has expired, or is gone): the API's own 401 ends the session.
+  socket.on('connect_error', (error) => console.warn('Live sync: not connected', error.message));
   // A dropped connection (socket.io reconnects by itself), or Share switched off.
   socket.on('disconnect', () => {
     missed = true;
-    // Not connected: who else is here is not known.
+    // Not connected: who else is here is not known (and who leaves meanwhile isn't either).
+    forgetLeaving();
+    liveCursors.clear();
     useAppStore.getState().setLiveMembers([]);
   });
 
   // Who has the project on screen open (this tab too), each time that changes.
   socket.on('presence', (message: PresenceMessage) => {
-    if (message.projectId === selected()) useAppStore.getState().setLiveMembers(message.members);
+    if (message.projectId !== selected()) return;
+    const store = useAppStore.getState();
+    watchLeaving(store.liveMembers, message.members);
+    store.setLiveMembers(message.members);
+    // A tab that left has no cursor any more.
+    liveCursors.keep(new Set(message.members.map((member) => member.id)));
   });
 
   // --- The Share switch --------------------------------------------------------------------------
@@ -120,16 +188,22 @@ export function startLiveSync(): () => void {
     missed = true;
     socket.disconnect();
   };
+  // The switch, or a project of someone else's on screen (always live: see sharing.ts).
   const stopSharingSwitch = useAppStore.subscribe((state, previous) => {
-    if (state.liveSharing !== previous.liveSharing) share(state.liveSharing);
+    const on = sharingOn(state);
+    if (on !== sharingOn(previous)) share(on);
   });
-  if (useAppStore.getState().liveSharing) socket.connect();
+  if (sharing()) socket.connect();
   else missed = true;
 
   socket.on('changed', (message: ChangeMessage) => {
+    // A change of members: of the project on screen, or your own in any project (only those reach
+    // a tab that doesn't have the project open).
+    if (message.entity === 'member') return queue(RELOADS.member);
     // About a project that is no longer on screen (it was switched a moment ago).
     if (message.projectId !== selected()) return;
     if (message.entity === 'project' && message.action === 'delete') {
+      announced.add(message.projectId);
       toast.info('This project was deleted', { description: 'Someone else deleted it.' });
     }
     queue(message.action === 'resync' ? EVERYTHING : RELOADS[message.entity]);
@@ -146,7 +220,7 @@ export function startLiveSync(): () => void {
   }
   async function flush() {
     // Share was switched off meanwhile: switching it on catches up instead.
-    if (!useAppStore.getState().liveSharing) {
+    if (!sharing()) {
       pending.clear();
       return;
     }
@@ -159,11 +233,23 @@ export function startLiveSync(): () => void {
       tasks: () => store.refreshTasks({ unlessSaving: true }),
       events: () => store.refreshEvents(),
       projects: () => store.refreshProjects(),
+      // Only the list on screen (the owner's members panel loads it when it opens).
+      members: async () => {
+        const projectId = selected();
+        return projectId && store.membersOf === projectId ? store.fetchMembers(projectId) : true;
+      },
     };
     const now = [...pending];
     pending.clear();
+    const before = selected();
     const results = await Promise.all(now.map((reload) => loaders[reload]()));
     running = false;
+    // The project on screen left the list without being deleted: you were removed from it.
+    if (before && !selected() && !announced.has(before)) {
+      toast.info('You no longer have access to this project', {
+        description: 'An owner removed you from it.',
+      });
+    }
     // Dropped as out of date: again in a moment (with anything that came in meanwhile).
     now.forEach((reload, index) => {
       if (!results[index]) pending.add(reload);
@@ -184,6 +270,63 @@ export function startLiveSync(): () => void {
   window.addEventListener('pointercancel', release, true);
   // Let go outside the window, or the window lost focus mid-drag: no pointerup comes.
   window.addEventListener('blur', release);
+  // --- Cursors: where the others point, and where this tab does ---------------------------------
+  socket.on('cursor', (message: CursorMessage) => {
+    if (message.projectId !== selected()) return;
+    if (message.x === null || message.y === null) liveCursors.hide(message.id);
+    else
+      liveCursors.move({
+        id: message.id,
+        userId: message.userId,
+        name: message.name,
+        x: message.x,
+        y: message.y,
+      });
+  });
+  // This tab's pointer, as fractions of the board area, at most every CURSOR_MS (the last position
+  // is always sent). Hidden when it leaves the board or the window.
+  let sentAt = 0;
+  let shown = false;
+  let next: { x: number; y: number } | null = null;
+  let cursorTimer: ReturnType<typeof setTimeout> | undefined;
+  const sendCursor = () => {
+    cursorTimer = undefined;
+    if (!socket.connected || !selected()) return;
+    sentAt = Date.now();
+    if (next) {
+      socket.volatile.emit('cursor', next);
+      shown = true;
+    } else if (shown) {
+      // A hide must arrive: not volatile.
+      socket.emit('cursor', { x: null, y: null });
+      shown = false;
+    }
+  };
+  const pointAt = (place: { x: number; y: number } | null) => {
+    next = place;
+    if (!place && !shown) return;
+    if (cursorTimer) return;
+    const wait = Math.max(0, CURSOR_MS - (Date.now() - sentAt));
+    cursorTimer = setTimeout(sendCursor, wait);
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    const area = document.querySelector(CURSOR_AREA);
+    const box = area?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return pointAt(null);
+    const x = (event.clientX - box.left) / box.width;
+    const y = (event.clientY - box.top) / box.height;
+    pointAt(x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null);
+  };
+  const onPointerOut = (event: PointerEvent) => {
+    // Out of the window (no element under it any more).
+    if (!event.relatedTarget) pointAt(null);
+  };
+  const hideCursor = () => pointAt(null);
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  document.addEventListener('pointerout', onPointerOut);
+  window.addEventListener('blur', hideCursor);
+
   const stopWaitingForSaves = onSaveDone(() => {
     if (pending.size > 0 && !savesInFlight()) schedule(QUIET_MS);
   });
@@ -197,6 +340,12 @@ export function startLiveSync(): () => void {
     window.removeEventListener('pointerup', release, true);
     window.removeEventListener('pointercancel', release, true);
     window.removeEventListener('blur', release);
+    window.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerout', onPointerOut);
+    window.removeEventListener('blur', hideCursor);
+    clearTimeout(cursorTimer);
+    forgetLeaving();
+    liveCursors.clear();
     socket.disconnect();
   };
 }

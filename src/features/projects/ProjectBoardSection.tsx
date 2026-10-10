@@ -3,6 +3,7 @@ import Dropdown from '../../components/ui/Dropdown';
 import { Input } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Tooltip from '../../components/ui/Tooltip';
+import type { Project } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
 import {
   ArchiveIcon,
@@ -14,6 +15,18 @@ import {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const formatDate = (iso: string) => dateFormat.format(new Date(iso));
+
+/** A project's name, and for one someone else invited you to, who ("Launch invited from Olive"). */
+function ProjectName({ project }: { project: Project }) {
+  return (
+    <span className="min-w-0 flex-1 truncate text-left">
+      {project.name}
+      {project.addedBy && (
+        <span className="font-normal text-ink-muted"> invited from {project.addedBy.name}</span>
+      )}
+    </span>
+  );
+}
 
 function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean }) {
   const projects = useAppStore((state) => state.projects);
@@ -32,13 +45,7 @@ function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean 
     );
   }
 
-  const label = loading
-    ? 'Loading…'
-    : selected
-      ? selected.name
-      : projects.length === 0
-        ? 'No projects yet'
-        : 'Select project';
+  const label = loading ? 'Loading…' : projects.length === 0 ? 'No projects yet' : 'Select project';
 
   return (
     <Dropdown
@@ -51,7 +58,11 @@ function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean 
           className="btn btn-secondary btn-block @md:[--btn-w:12rem]"
         >
           <span className="sr-only">Project: </span>
-          <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+          {selected && !loading ? (
+            <ProjectName project={selected} />
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+          )}
           <ChevronDownIcon />
         </button>
       }
@@ -70,7 +81,7 @@ function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean 
           shortcut={formatDate(project.createdAt)}
           onSelect={() => useAppStore.getState().selectProject(project.id)}
         >
-          <span className="truncate">{project.name}</span>
+          <ProjectName project={project} />
           {project.archived && <span className="badge badge-sm badge-neutral">Archived</span>}
         </Dropdown.Item>
       ))}
@@ -135,19 +146,26 @@ export default function ProjectBoardSection() {
   const loading = status === 'idle' || status === 'loading';
   const busy = archiving || deleting;
   const canCreate = trimmed.length > 0 && !creating && !loading && !busy;
-  const canChange = Boolean(selected) && !busy && !creating && !loading;
+  // Only an owner archives, reopens or deletes a project (the server checks too).
+  const owner = selected?.role === 'owner';
+  const canChange = Boolean(selected) && owner && !busy && !creating && !loading;
+  const notOwner = 'Only an owner of this project can do this';
   const archiveLabel = !selected
     ? 'Select a project first'
-    : archiving
-      ? 'Saving…'
-      : selected.archived
-        ? 'Reopen project'
-        : 'Archive project';
+    : !owner
+      ? notOwner
+      : archiving
+        ? 'Saving…'
+        : selected.archived
+          ? 'Reopen project'
+          : 'Archive project';
   const deleteLabel = !selected
     ? 'Select a project first'
-    : deleting
-      ? 'Deleting…'
-      : 'Delete project';
+    : !owner
+      ? notOwner
+      : deleting
+        ? 'Deleting…'
+        : 'Delete project';
 
   const ask = (action: ConfirmAction) => {
     if (selected) setConfirming({ action, id: selected.id, name: selected.name });

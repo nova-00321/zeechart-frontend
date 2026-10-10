@@ -19,7 +19,8 @@ export function messageFromBody(body: unknown): string | undefined {
 }
 
 export function failureMessage(status: number, body: unknown, fallback: string): string {
-  if (status === 400) return messageFromBody(body) ?? fallback;
+  // The server's own words: what was wrong (400), or what your role doesn't allow (403).
+  if (status === 400 || status === 403) return messageFromBody(body) ?? fallback;
   if (status >= 500) return 'The server ran into a problem. Try again in a moment.';
   return fallback;
 }

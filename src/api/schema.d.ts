@@ -128,10 +128,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Your projects, newest first. */
+    /** The projects you are a member of, newest first. */
     get: operations['Projects_findAll'];
     put?: never;
-    /** A new project, owned by you. No one has it open yet, so no one is told. */
+    /** A new project; you are its first owner. No one has it open yet, so no one is told. */
     post: operations['Projects_create'];
     delete?: never;
     options?: never;
@@ -185,6 +185,45 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['Projects_reopen'];
+    trace?: never;
+  };
+  '/projects/{id}/members': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The project's members and their roles, in the order they joined. */
+    get: operations['ProjectMembers_list'];
+    put?: never;
+    /**
+     * Add someone who has an account, by the email they signed up with (404 when no one has, 409
+     *     when they are already a member). An editor unless `role` says otherwise.
+     */
+    post: operations['ProjectMembers_add'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/members/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove a member from the project. 409 for the project's last owner. */
+    delete: operations['Members_remove'];
+    options?: never;
+    head?: never;
+    /** Change a member's role. 409 for the project's last owner. */
+    patch: operations['Members_changeRole'];
     trace?: never;
   };
   '/tasks': {
@@ -355,17 +394,6 @@ export interface components {
       /** @description Server time (ISO 8601). */
       timestamp: string;
     };
-    User: {
-      id: string;
-      name: string;
-      email: string;
-      /** @description The scrypt hash (see password.ts). Never selected unless asked for, never sent. */
-      passwordHash: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
     Task: {
       id: string;
       name: string;
@@ -389,16 +417,40 @@ export interface components {
       project: components['schemas']['Project'];
       children: components['schemas']['Task'][];
     };
+    User: {
+      id: string;
+      name: string;
+      email: string;
+      /** @description The scrypt hash (see password.ts). Never selected unless asked for, never sent. */
+      passwordHash: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    Member: {
+      id: string;
+      projectId: string;
+      project: components['schemas']['Project'];
+      /** @description Indexed: "my projects" looks members up by user. */
+      userId: string;
+      /** @description Deleting the account removes it from every project. */
+      user: components['schemas']['User'];
+      /** @enum {string} */
+      role: 'owner' | 'editor' | 'viewer';
+      /** @description Who added them (null for a project's creator, or once that account is deleted). */
+      addedById: string | null;
+      addedBy: components['schemas']['User'] | null;
+      /** Format: date-time */
+      joinedAt: string;
+    };
     Project: {
       id: string;
       name: string;
-      /** @description Who the project belongs to: the only one who can see or change it (until #18 / #20). */
-      ownerId: string;
-      /** @description Every project has an owner; deleting the account deletes its projects. */
-      owner: components['schemas']['User'];
       description?: string;
       archived: boolean;
       tasks: components['schemas']['Task'][];
+      members: components['schemas']['Member'][];
       /** Format: date-time */
       createdAt: string;
       /** Format: date-time */
@@ -443,10 +495,59 @@ export interface components {
       name: string;
       description?: string;
     };
+    /** @enum {string} */
+    MemberRole: 'owner' | 'editor' | 'viewer';
+    AddedByDto: {
+      id: string;
+      name: string;
+    };
+    MyProjectDto: {
+      id: string;
+      name: string;
+      description?: string;
+      archived: boolean;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      role: components['schemas']['MemberRole'];
+      /** Format: date-time */
+      joinedAt: string;
+      /** @description null when they made the project (or that account is deleted). */
+      addedBy: components['schemas']['AddedByDto'] | null;
+    };
     UpdateProjectDto: {
       name?: string;
       description?: string;
       archived?: boolean;
+    };
+    MemberDto: {
+      role: components['schemas']['MemberRole'];
+      id: string;
+      projectId: string;
+      userId: string;
+      name: string;
+      email: string;
+      /** @description Who added them (null for the project's creator, or once that account is deleted). */
+      addedById: string | null;
+      /** Format: date-time */
+      joinedAt: string;
+    };
+    AddMemberDto: {
+      /**
+       * @description Their role; editor when left out.
+       * @default editor
+       */
+      role: components['schemas']['MemberRole'];
+      /**
+       * Format: email
+       * @description The email they signed up with. Trimmed and lower-cased, as on sign-up. (Names are not unique,
+       *     so a member is found by email only.)
+       */
+      email: string;
+    };
+    ChangeRoleDto: {
+      role: components['schemas']['MemberRole'];
     };
     TaskDto: {
       name: string;
@@ -783,7 +884,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Project'][];
+          'application/json': components['schemas']['MyProjectDto'][];
         };
       };
     };
@@ -806,7 +907,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Project'];
+          'application/json': components['schemas']['MyProjectDto'];
         };
       };
     };
@@ -827,7 +928,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Project'];
+          'application/json': components['schemas']['MyProjectDto'];
         };
       };
     };
@@ -871,7 +972,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Project'];
+          'application/json': components['schemas']['MyProjectDto'];
         };
       };
     };
@@ -892,7 +993,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Project'];
+          'application/json': components['schemas']['MyProjectDto'];
         };
       };
     };
@@ -913,7 +1014,97 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Project'];
+          'application/json': components['schemas']['MyProjectDto'];
+        };
+      };
+    };
+  };
+  ProjectMembers_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MemberDto'][];
+        };
+      };
+    };
+  };
+  ProjectMembers_add: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddMemberDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MemberDto'];
+        };
+      };
+    };
+  };
+  Members_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  Members_changeRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeRoleDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MemberDto'];
         };
       };
     };

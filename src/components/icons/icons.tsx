@@ -247,3 +247,29 @@ export const UserIcon = () => (
     <path d="M2.75 13.5c.7-2.4 2.8-3.75 5.25-3.75s4.55 1.35 5.25 3.75" />
   </svg>
 );
+
+/** A bell (notifications). */
+export const BellIcon = () => (
+  <svg {...base}>
+    <path d="M4 11.5V7.25a4 4 0 0 1 8 0v4.25l1 1.25H3z" />
+    <path d="M6.75 14.25a1.4 1.4 0 0 0 2.5 0" />
+  </svg>
+);
+
+/** A person with a plus (invite someone). */
+export const UserPlusIcon = () => (
+  <svg {...base}>
+    <circle cx="6.5" cy="5.5" r="2.5" />
+    <path d="M1.75 13.5c.6-2.2 2.45-3.5 4.75-3.5s4.15 1.3 4.75 3.5" />
+    <path d="M12.75 5v4M10.75 7h4" />
+  </svg>
+);
+
+/** Two people (a project's members). */
+export const UsersIcon = () => (
+  <svg {...base}>
+    <circle cx="6" cy="5.5" r="2.25" />
+    <path d="M1.75 13c.55-2 2.15-3.25 4.25-3.25s3.7 1.25 4.25 3.25" />
+    <path d="M10.5 3.6a2.2 2.2 0 0 1 0 3.8M12 9.9c1.1.45 1.9 1.6 2.25 3.1" />
+  </svg>
+);

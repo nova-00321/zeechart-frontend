@@ -16,7 +16,8 @@ import {
   ZoomInIcon,
 } from '../../components/icons/icons';
 import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './chart-view';
-import { LiveMembers } from '../live-sync';
+import { LiveMembers, ownsSelected } from '../live-sync';
+import { MembersPanel } from '../members';
 
 // The toolbar above the chart. Zoom, the date range and "jump to today" work on the chart through
 // the store (see chart-view-slice.ts), and so do the switches: Snap, Events, Lock (nothing in the
@@ -140,6 +141,8 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const halfRows = useAppStore((state) => state.halfRows);
   const liveSharing = useAppStore((state) => state.liveSharing);
   const setLiveSharing = useAppStore((state) => state.setLiveSharing);
+  // Someone else's project on screen: it is always live for you, so the Share switch isn't shown.
+  const invited = useAppStore((state) => state.selectedProjectId !== null && !ownsSelected(state));
   const setHalfRows = useAppStore((state) => state.setHalfRows);
   const switches: Record<ToolId, { checked: boolean; set: (checked: boolean) => void }> = {
     snap: { checked: snapEnabled, set: setSnapEnabled },
@@ -172,25 +175,28 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
       aria-label="Chart controls"
       className="flex items-center gap-x-4 border-b border-line px-card-x py-2"
     >
-      {/* On the left, by itself: whether this tab shows others' changes as they happen. */}
-      <Tooltip
-        content={
-          liveSharing
-            ? "Sharing: others' changes appear as they happen"
-            : "Not sharing: others' changes don't appear until you turn this on"
-        }
-      >
-        <span className="shrink-0">
-          <ToolSwitch
-            icon={<ShareIcon />}
-            label="Share"
-            checked={liveSharing}
-            onChange={setLiveSharing}
-          />
-        </span>
-      </Tooltip>
-      {/* Who has the project open right now (while sharing). */}
+      {/* On the left, by itself: whether this tab shows others' changes as they happen (owners). */}
+      {!invited && (
+        <Tooltip
+          content={
+            liveSharing
+              ? "Sharing: others' changes appear as they happen"
+              : "Not sharing: others' changes don't appear until you turn this on"
+          }
+        >
+          <span className="shrink-0">
+            <ToolSwitch
+              icon={<ShareIcon />}
+              label="Share"
+              checked={liveSharing}
+              onChange={setLiveSharing}
+            />
+          </span>
+        </Tooltip>
+      )}
+      {/* Who has the project open right now (while sharing), and the owner's members panel. */}
       <LiveMembers />
+      <MembersPanel />
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
           <span className="text-accent-strong">
