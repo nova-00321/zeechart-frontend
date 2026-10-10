@@ -349,6 +349,162 @@ export interface paths {
     patch: operations['Dependency_update'];
     trace?: never;
   };
+  '/projects/{id}/revisions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The project's history, newest first, 50 at a time (up to 100 with `limit`). For the next page,
+     *     pass the id of the last one as `before`.
+     */
+    get: operations['ProjectRevisions_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/revisions/{id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Put a task, an event or the project back the way it was right after this revision (a deleted
+     *     one comes back, with its links where the other task is still there). It is recorded as a new
+     *     change ("Restored to version N"). 400 when it can't be put back as things are now.
+     */
+    post: operations['Revisions_restore'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/projects/{id}/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The project's versions, newest first (without their contents). */
+    get: operations['ProjectVersions_list'];
+    put?: never;
+    /** "Save a version now": the project as it is. */
+    post: operations['ProjectVersions_save'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/versions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One version with its contents (to look at it). */
+    get: operations['Versions_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Star a version (or take the star off). */
+    patch: operations['Versions_star'];
+    trace?: never;
+  };
+  '/versions/{id}/copy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * A new project of yours made from this version (named "<name> (v3)"); this one is not touched.
+     *     Any member may: they can see the version already, and the copy is theirs.
+     */
+    post: operations['Versions_copy'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/versions/{id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Put the whole project back as it was in this version (tasks, events, links; the name and
+     *     description too for an owner). The state it replaces is kept as a version first; newer
+     *     versions go, except starred and manually saved ones.
+     */
+    post: operations['Versions_restore'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/projects/{id}/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What Undo and Redo would do now (null: nothing), for the buttons. */
+    get: operations['Undo_state'];
+    put?: never;
+    /**
+     * Undo your last change here (from any tab or device). 409 when there is none, or when someone
+     *     changed what it changed since (nothing is overwritten).
+     */
+    post: operations['Undo_undo'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/projects/{id}/redo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Redo what your last undo reverted. 409 when there is none, or it no longer fits. */
+    post: operations['Undo_redo'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -669,6 +825,97 @@ export interface components {
        * @enum {string}
        */
       type?: 'FS' | 'SS' | 'FF' | 'SF';
+    };
+    /** @enum {string} */
+    RevisionEntity: 'project' | 'task' | 'event' | 'link';
+    /** @enum {string} */
+    RevisionAction: 'create' | 'update' | 'delete';
+    RevisionAuthorDto: {
+      id: string;
+      name: string;
+    };
+    RevisionDto: {
+      entityType: components['schemas']['RevisionEntity'];
+      action: components['schemas']['RevisionAction'];
+      /** @description The state before (null for a create) and after (null for a delete). */
+      before: {
+        [key: string]: unknown;
+      } | null;
+      after: {
+        [key: string]: unknown;
+      } | null;
+      id: string;
+      entityId: string;
+      /** @description The entity's own count of changes: 1 for its first. */
+      version: number;
+      /** @description What changed, in a sentence. */
+      summary: string;
+      /** @description null once that account is deleted. */
+      changedBy: components['schemas']['RevisionAuthorDto'] | null;
+      /** @description The changes of one request share it (an edit that also moved other tasks is one action). */
+      batchId: string;
+      /** @description The change the action was about; the others in its batch happened because of it. */
+      primary: boolean;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    RestoreResultDto: {
+      entityType: components['schemas']['RevisionEntity'];
+      entityId: string;
+      /** @description Restored to this version of the entity. */
+      version: number;
+      /** @description What could not be brought back (a link to a task that is gone, a group that is gone). */
+      skipped: string[];
+    };
+    /** @enum {string} */
+    VersionKind: 'auto' | 'manual' | 'before-restore';
+    VersionSummaryDto: {
+      kind: components['schemas']['VersionKind'];
+      id: string;
+      /** @description v1, v2, v3... in the project. */
+      number: number;
+      starred: boolean;
+      /** @description Who saved it (for auto: whose change it followed); null once that account is deleted. */
+      createdBy: components['schemas']['RevisionAuthorDto'] | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** @description How many tasks and events it holds. */
+      tasks: number;
+      events: number;
+    };
+    VersionDto: {
+      kind: components['schemas']['VersionKind'];
+      content: {
+        [key: string]: unknown;
+      };
+      id: string;
+      /** @description v1, v2, v3... in the project. */
+      number: number;
+      starred: boolean;
+      /** @description Who saved it (for auto: whose change it followed); null once that account is deleted. */
+      createdBy: components['schemas']['RevisionAuthorDto'] | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** @description How many tasks and events it holds. */
+      tasks: number;
+      events: number;
+    };
+    StarVersionDto: {
+      starred: boolean;
+    };
+    RestoreVersionResultDto: {
+      /** @description The version now on the project. */
+      version: number;
+      /** @description The version the replaced state was kept as (null: a version already held it). */
+      savedAs: number | null;
+    };
+    UndoStepDto: {
+      batchId: string;
+      summary: string;
+    };
+    UndoStateDto: {
+      undo: components['schemas']['UndoStepDto'] | null;
+      redo: components['schemas']['UndoStepDto'] | null;
     };
   };
   responses: never;
@@ -1356,6 +1603,246 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TaskDependency'];
+        };
+      };
+    };
+  };
+  ProjectRevisions_list: {
+    parameters: {
+      query?: {
+        /** @description The id of the last revision of the previous page: the next page goes on after it. */
+        before?: string;
+        /** @description How many: 50 when left out, at most 100. */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevisionDto'][];
+        };
+      };
+    };
+  };
+  Revisions_restore: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RestoreResultDto'];
+        };
+      };
+    };
+  };
+  ProjectVersions_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VersionSummaryDto'][];
+        };
+      };
+    };
+  };
+  ProjectVersions_save: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VersionDto'];
+        };
+      };
+    };
+  };
+  Versions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VersionDto'];
+        };
+      };
+    };
+  };
+  Versions_star: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StarVersionDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VersionDto'];
+        };
+      };
+    };
+  };
+  Versions_copy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyProjectDto'];
+        };
+      };
+    };
+  };
+  Versions_restore: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RestoreVersionResultDto'];
+        };
+      };
+    };
+  };
+  Undo_state: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStateDto'];
+        };
+      };
+    };
+  };
+  Undo_undo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStepDto'];
+        };
+      };
+    };
+  };
+  Undo_redo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStepDto'];
         };
       };
     };

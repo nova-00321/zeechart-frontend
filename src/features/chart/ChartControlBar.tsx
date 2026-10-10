@@ -18,6 +18,7 @@ import {
 import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './chart-view';
 import { LiveMembers, ownsSelected } from '../live-sync';
 import { MembersPanel } from '../members';
+import { RevisionPanel, UndoRedo } from '../revisions';
 
 // The toolbar above the chart. Zoom, the date range and "jump to today" work on the chart through
 // the store (see chart-view-slice.ts), and so do the switches: Snap, Events, Lock (nothing in the
@@ -198,6 +199,8 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
       {/* Who has the project open right now (while sharing), and the owner's members panel. */}
       <LiveMembers />
       <MembersPanel />
+      <RevisionPanel />
+      <UndoRedo />
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
           <span className="text-accent-strong">

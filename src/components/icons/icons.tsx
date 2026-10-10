@@ -273,3 +273,28 @@ export const UsersIcon = () => (
     <path d="M10.5 3.6a2.2 2.2 0 0 1 0 3.8M12 9.9c1.1.45 1.9 1.6 2.25 3.1" />
   </svg>
 );
+
+/** A clock with a turning arrow (history). */
+export const HistoryIcon = () => (
+  <svg {...base}>
+    <path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" />
+    <path d="M2.25 2.5v2.4h2.4" />
+    <path d="M8 5v3.2l2 1.3" />
+  </svg>
+);
+
+/** An arrow turning back (undo). */
+export const UndoIcon = () => (
+  <svg {...base}>
+    <path d="M5.5 3.5L2.75 6.25 5.5 9" />
+    <path d="M3 6.25h6.25a3.75 3.75 0 0 1 0 7.5H7" />
+  </svg>
+);
+
+/** An arrow turning forward (redo). */
+export const RedoIcon = () => (
+  <svg {...base}>
+    <path d="M10.5 3.5l2.75 2.75L10.5 9" />
+    <path d="M13 6.25H6.75a3.75 3.75 0 0 0 0 7.5H9" />
+  </svg>
+);

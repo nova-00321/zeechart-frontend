@@ -9,6 +9,13 @@ export type Project = Schemas['MyProjectDto'];
 export type MemberRole = Schemas['MemberRole'];
 export type Member = Schemas['MemberDto'];
 export type AddMemberDto = Schemas['AddMemberDto'];
+// Versions of a whole project (backend #19): saved by themselves as it changes, or by hand.
+export type VersionSummary = Schemas['VersionSummaryDto'];
+export type Version = Schemas['VersionDto'];
+export type RestoreVersionResult = Schemas['RestoreVersionResultDto'];
+// Undo and redo of one's own changes in a project.
+export type UndoState = Schemas['UndoStateDto'];
+export type UndoStep = Schemas['UndoStepDto'];
 export type CreateProjectDto = Schemas['CreateProjectDto'];
 export type CreateTaskDto = Schemas['TaskDto'];
 export type UpdateTaskDto = Schemas['UpdateTaskDto'];

@@ -24,7 +24,7 @@ import { sharingOn } from './sharing';
 // it. It also hears about your own memberships in any project (invited, role changed, removed):
 // those reload the project list, which carries your role and your invitations.
 
-type Entity = 'project' | 'task' | 'dependency' | 'event' | 'member';
+type Entity = 'project' | 'task' | 'dependency' | 'event' | 'member' | 'revision' | 'version';
 interface ChangeMessage {
   projectId: string;
   entity: Entity;
@@ -47,6 +47,10 @@ const RELOADS: Record<Entity, Reload[]> = {
   project: ['projects'],
   // Your role in it, or whether it is yours at all (and the invitations); and its members list.
   member: ['projects', 'members'],
+  // Something was restored from the history: a task, an event or the project itself.
+  revision: ['tasks', 'events', 'projects'],
+  // A version was saved, starred or restored (a restore changes the whole project).
+  version: ['tasks', 'events', 'projects'],
 };
 const EVERYTHING: Reload[] = ['tasks', 'events', 'projects'];
 
@@ -72,6 +76,13 @@ const RETRY_MS = 400;
 const LEFT_MS = 3000;
 
 /** Connects and follows the selected project. Returns the function that stops it all. */
+/** Told when someone else changed the project on screen (anything that adds to its history). */
+const projectChanged = new Set<(projectId: string) => void>();
+export function onProjectChanged(listener: (projectId: string) => void): () => void {
+  projectChanged.add(listener);
+  return () => projectChanged.delete(listener);
+}
+
 export function startLiveSync(): () => void {
   // Connected only while the toolbar's Share switch is on (see below).
   const socket = io(import.meta.env.VITE_API_BASE_URL, {
@@ -208,7 +219,10 @@ export function startLiveSync(): () => void {
       announced.add(message.projectId);
       toast.info('This project was deleted', { description: 'Someone else deleted it.' });
     }
-    queue(message.action === 'resync' ? EVERYTHING : RELOADS[message.entity]);
+    // A kind this version doesn't know yet (a newer server): load everything rather than nothing.
+    queue(message.action === 'resync' ? EVERYTHING : (RELOADS[message.entity] ?? EVERYTHING));
+    // Every change of the project adds to its history (an open history panel loads it again).
+    projectChanged.forEach((listener) => listener(message.projectId));
   });
 
   // --- Reloading, never in the way --------------------------------------------------------------
