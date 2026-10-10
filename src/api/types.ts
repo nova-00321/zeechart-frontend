@@ -25,3 +25,9 @@ export type Dependency = Omit<Schemas['TaskDependency'], 'fromTask' | 'toTask' |
 export type ProjectEvent = Omit<Schemas['ProjectEvent'], 'project'>;
 export type CreateEventDto = Schemas['CreateEventDto'];
 export type UpdateEventDto = Schemas['UpdateEventDto'];
+
+// Accounts and sign-in (backend #31).
+export type AuthUser = Schemas['AuthUserDto'];
+export type AuthResponse = Schemas['AuthResponseDto'];
+export type SignUpDto = Schemas['SignUpDto'];
+export type SignInDto = Schemas['SignInDto'];

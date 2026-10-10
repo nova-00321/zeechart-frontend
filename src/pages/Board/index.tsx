@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
-import { startLiveSync } from '../../store/live-sync';
-import AddTaskBoard from './AddTaskBoard';
-import ChartBoard from './ChartBoard';
-import ProjectBoardSection from './ProjectBoardSection';
-import TaskBoard from './TaskBoard';
-import ThemeSwitch from './ThemeSwitch';
-import { useProjectRoute } from './use-project-route';
+import { startLiveSync } from '../../features/live-sync';
+import { AddTaskBoard, TaskBoard } from '../../features/tasks';
+import { ChartBoard } from '../../features/chart';
+import { ProjectBoardSection, useProjectRoute } from '../../features/projects';
+
+import { ThemeSwitch } from '../../features/theme';
+
+import { UserMenu } from '../../features/auth';
 
 const Board = () => {
   // Others' changes to the open project show up here without a reload (see live-sync).
@@ -20,8 +21,9 @@ const Board = () => {
           <h1 className="text-title text-ink">
             Zee<span className="text-accent-strong">Chart</span>
           </h1>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-3">
             <ThemeSwitch />
+            <UserMenu />
           </div>
         </div>
       </header>

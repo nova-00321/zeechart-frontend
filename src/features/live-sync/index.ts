@@ -1,0 +1,4 @@
+// The public face of features/live-sync: what the rest of the app uses from it. Anything
+// else in this folder is internal; other features import from here, never from the files.
+export { startLiveSync } from './live-sync';
+export { default as LiveMembers } from './LiveMembers';

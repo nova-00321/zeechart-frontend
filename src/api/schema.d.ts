@@ -20,6 +20,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/signup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Make an account and sign in. 409 when the email already has one. */
+    post: operations['Auth_signUp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/signin': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign in. 401 for a wrong email or password (the same message for both). */
+    post: operations['Auth_signIn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The signed-in user. 401 without a valid token, or when the account no longer exists. */
+    get: operations['Auth_me'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/health': {
     parameters: {
       query?: never;
@@ -77,8 +128,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /** Your projects, newest first. */
     get: operations['Projects_findAll'];
     put?: never;
+    /** A new project, owned by you. No one has it open yet, so no one is told. */
     post: operations['Projects_create'];
     delete?: never;
     options?: never;
@@ -261,6 +314,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    SignUpDto: {
+      /** @description The name shown in the app. Trimmed; a name of only spaces is rejected. */
+      name: string;
+      /**
+       * Format: email
+       * @description Trimmed and lower-cased before it is checked and stored.
+       */
+      email: string;
+      /** @description 8 to 128 characters. Not trimmed: spaces count. */
+      password: string;
+    };
+    AuthUserDto: {
+      id: string;
+      name: string;
+      email: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    AuthResponseDto: {
+      accessToken: string;
+      user: components['schemas']['AuthUserDto'];
+    };
+    SignInDto: {
+      /**
+       * Format: email
+       * @description Trimmed and lower-cased, as on sign-up.
+       */
+      email: string;
+      password: string;
+    };
     HealthResponseDto: {
       /**
        * @description Always "ok" when the service is up.
@@ -271,6 +354,17 @@ export interface components {
       uptime: number;
       /** @description Server time (ISO 8601). */
       timestamp: string;
+    };
+    User: {
+      id: string;
+      name: string;
+      email: string;
+      /** @description The scrypt hash (see password.ts). Never selected unless asked for, never sent. */
+      passwordHash: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
     };
     Task: {
       id: string;
@@ -298,6 +392,10 @@ export interface components {
     Project: {
       id: string;
       name: string;
+      /** @description Who the project belongs to: the only one who can see or change it (until #18 / #20). */
+      ownerId: string;
+      /** @description Every project has an owner; deleting the account deletes its projects. */
+      owner: components['schemas']['User'];
       description?: string;
       archived: boolean;
       tasks: components['schemas']['Task'][];
@@ -495,6 +593,71 @@ export interface operations {
         };
         content: {
           'application/json': string;
+        };
+      };
+    };
+  };
+  Auth_signUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SignUpDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AuthResponseDto'];
+        };
+      };
+    };
+  };
+  Auth_signIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SignInDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AuthResponseDto'];
+        };
+      };
+    };
+  };
+  Auth_me: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AuthUserDto'];
         };
       };
     };

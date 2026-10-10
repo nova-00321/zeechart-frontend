@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+@import './theme.css';
+@import './buttons.css';
+@import './badges.css';
+@import './forms.css';
+@import './overlays.css';
+@import './chart.css';

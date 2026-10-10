@@ -101,3 +101,11 @@ export function rangeModifiers(range: DateRange | undefined) {
     inRange: from && to ? { after: from, before: to } : undefined,
   };
 }
+
+/** The day `days` after (or before, when negative) a "YYYY-MM-DD" day, in the same format. */
+export function addDaysIso(iso: string, days: number): string {
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
+  const date = new Date(y, m - 1, d + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
