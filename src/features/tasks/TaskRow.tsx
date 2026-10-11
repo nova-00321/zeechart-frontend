@@ -228,7 +228,10 @@ export interface TaskRowProps {
    * actions belong to the task board), but name, color, priority and the day pill still edit.
    */
   variant?: 'board' | 'chart';
-  /** The chart is locked: the row only shows the task (no drag handle, nothing edits). */
+  /**
+   * The chart is locked, or the project is only yours to view: the row only shows the task (no
+   * drag handle, checkbox, delete button or menu; nothing edits).
+   */
   readOnly?: boolean;
   /** The chart's rows are half height: a smaller, tighter row. */
   compact?: boolean;
@@ -262,13 +265,16 @@ function TaskRow({
 
   const row = (
     <div
+      // In the task board, a live cursor over this task is shown over it on every screen (in the
+      // chart the chart places it: cursor-anchors.ts).
+      data-cursor-anchor={inChart ? undefined : `task:${task.id}`}
       className={`group/row @container/row relative flex min-w-0 items-center rounded-md border-l-4 px-2 ${
         compact ? 'gap-1 py-0 text-caption [&_.size-5]:size-4' : 'gap-1.5 py-1.5'
       } ${
         checked ? 'border-accent bg-accent-soft' : 'border-line-strong bg-field'
       } ${isGroup ? 'font-semibold' : ''}`}
     >
-      {!inChart && (
+      {!inChart && !readOnly && (
         <span className={`${CHIP} -top-1.5 -left-1.5 ${reveal}`}>
           <input
             type="checkbox"
@@ -279,7 +285,7 @@ function TaskRow({
           />
         </span>
       )}
-      {!inChart && (
+      {!inChart && !readOnly && (
         <Tooltip content="Delete" side="top">
           <button
             type="button"
@@ -421,7 +427,8 @@ function TaskRow({
     </div>
   );
 
-  if (inChart) return row;
+  // Read-only (a locked chart, or a project you only view): nothing to act on, so no menu.
+  if (inChart || readOnly) return row;
   return (
     <ContextMenu
       areaClassName="block"

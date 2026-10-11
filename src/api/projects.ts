@@ -14,13 +14,13 @@ export async function listProjects(): Promise<Project[]> {
   return data;
 }
 
-/** POST /projects. Project names are unique, so a duplicate comes back as 409. */
+/** POST /projects. A name is unique among your projects, so a duplicate comes back as 409. */
 export async function createProject(body: CreateProjectDto): Promise<Project> {
   const { data, error, response } = await request(() => api.POST('/projects', { body }));
   if (data === undefined) {
     const message =
       response.status === 409
-        ? 'A project with this name already exists.'
+        ? 'You already have a project with this name.'
         : failureMessage(response.status, error, "Couldn't create the project.");
     throw new ApiError(message, response.status);
   }

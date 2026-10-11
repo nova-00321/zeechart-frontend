@@ -4,7 +4,11 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type HealthResponse = Schemas['HealthResponseDto'];
-export type Project = Schemas['Project'];
+// A project as the signed-in user sees it: with their role in it, and who added them and when.
+export type Project = Schemas['MyProjectDto'];
+export type MemberRole = Schemas['MemberRole'];
+export type Member = Schemas['MemberDto'];
+export type AddMemberDto = Schemas['AddMemberDto'];
 export type CreateProjectDto = Schemas['CreateProjectDto'];
 export type CreateTaskDto = Schemas['TaskDto'];
 export type UpdateTaskDto = Schemas['UpdateTaskDto'];

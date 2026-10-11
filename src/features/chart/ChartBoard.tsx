@@ -1,9 +1,11 @@
 import { XGanttReact, type ILink, type IOptions, type XGanttReactRef } from '@xpyjs/gantt-react';
 import '@xpyjs/gantt-react/style.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { registerChartAnchors } from '../live-sync';
+import { chartAnchors } from './chart-cursor-anchors';
 import type { Dependency, DependencyType, ProjectEvent, Task } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
-import { useAppStore } from '../../store/app-store';
+import { canEditProject, editLocked, useAppStore } from '../../store/app-store';
 import Tooltip from '../../components/ui/Tooltip';
 import { toast } from '../../store/toast-store';
 import { ExitFullscreenIcon, FullscreenIcon } from '../../components/icons/icons';
@@ -72,7 +74,7 @@ const HALF_ROW_HEIGHT = 22;
 const BAR_HEIGHT = 20;
 const HALF_BAR_HEIGHT = 12;
 const currentRowHeight = () => (useAppStore.getState().halfRows ? HALF_ROW_HEIGHT : ROW_HEIGHT);
-const isLocked = () => useAppStore.getState().chartLocked;
+const isLocked = () => editLocked(useAppStore.getState());
 const HEADER_HEIGHT = 48;
 /** No events: what the layout is given while the Events row is hidden. */
 const NO_EVENTS: readonly ProjectEvent[] = [];
@@ -146,7 +148,8 @@ export default function ChartBoard({
   // drags, no menus, no editor, no edits in the list); scrolling, zoom, folding and hover still work.
   // The handlers read both switches from the store when they run (isLocked, currentRowHeight), so
   // they stay the same functions.
-  const locked = useAppStore((state) => state.chartLocked);
+  const locked = useAppStore(editLocked);
+  const canEdit = useAppStore(canEditProject);
   // The Half switch: rows (and bars) half as tall.
   const half = useAppStore((state) => state.halfRows);
   const rowHeight = half ? HALF_ROW_HEIGHT : ROW_HEIGHT;
@@ -285,6 +288,21 @@ export default function ChartBoard({
   // --- Zoom, range, today and panning ---------------------------------------------------------
   const viewportWidth = useCallback(() => (frameRef.current?.clientWidth ?? 0) - tableWidth(), []);
   const instanceOf = useCallback(() => ganttRef.current?.getInstance() ?? undefined, []);
+
+  // Others' pointers over the chart are sent as a day and a row, and shown at that day and row here
+  // (live cursors: screens differ in size, zoom, scroll and folded groups).
+  useEffect(
+    () =>
+      registerChartAnchors(
+        chartAnchors({
+          frame: () => frameRef.current,
+          instance: instanceOf,
+          headerHeight: HEADER_HEIGHT,
+          rowHeight: currentRowHeight,
+        }),
+      ),
+    [instanceOf],
+  );
 
   // Zooming keeps the day in the middle of the view in the middle. It is read the moment the zoom
   // changes (before the chart is laid out again) and put back once the new scale is in place.
@@ -881,7 +899,7 @@ export default function ChartBoard({
   useEffect(
     () =>
       useAppStore.subscribe((state, previous) => {
-        if (state.chartLocked && !previous.chartLocked) {
+        if (editLocked(state) && !editLocked(previous)) {
           setLinkControl(null);
           setMenu(null);
         }
@@ -1231,14 +1249,17 @@ export default function ChartBoard({
     ? { title: 'No project selected', hint: 'Select a project to see its timeline.' }
     : status === 'loading'
       ? { title: 'Loading tasks…', hint: '' }
-      : {
-          title: 'Your chart is empty',
-          hint: 'Add your first task above to start building the timeline.',
-        };
+      : !canEdit
+        ? { title: 'This chart is empty', hint: 'Nothing has been planned here yet.' }
+        : {
+            title: 'Your chart is empty',
+            hint: 'Add your first task above to start building the timeline.',
+          };
 
   return (
     <section
       aria-label="Chart"
+      data-cursor-anchor="card:chart"
       // Full screen sits under menus (200), dialogs (300), popovers and tooltips.
       className={`flex min-h-80 flex-1 flex-col overflow-hidden bg-card ${
         expanded ? 'fixed inset-0 z-[100]' : 'relative rounded-xl border border-line shadow-card'
