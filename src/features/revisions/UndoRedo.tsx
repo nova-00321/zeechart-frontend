@@ -106,11 +106,14 @@ export default function UndoRedo() {
     [projectId, editor, reload],
   );
 
-  // The keys, anywhere on the board but in a text field.
+  // The keys, anywhere on the board but in a text field or an open dialog or menu.
   useEffect(() => {
     if (!editor) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || typing(event.target)) return;
+      // Not while a dialog or menu is open: the change would happen behind it, unseen (and a
+      // dialog showing the old values would then save them back).
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       if (!(isMac ? event.metaKey : event.ctrlKey)) return;
       const key = event.key.toLowerCase();
       const direction =

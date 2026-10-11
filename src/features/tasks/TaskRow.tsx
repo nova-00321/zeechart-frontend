@@ -87,6 +87,8 @@ function EditableName({
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(task.name);
+  // The new name while it saves, so the old one does not flash back until the answer comes.
+  const [saving, setSaving] = useState<string | null>(null);
   // Enter and blur both want to save, and Esc must not save: this makes the first one win.
   const finished = useRef(false);
 
@@ -101,7 +103,11 @@ function EditableName({
     setEditing(false);
     const name = value.trim();
     if (save && name && name !== task.name) {
-      void useAppStore.getState().updateTask(task.id, { name });
+      setSaving(name);
+      void useAppStore
+        .getState()
+        .updateTask(task.id, { name })
+        .finally(() => setSaving(null));
     }
   };
 
@@ -124,13 +130,14 @@ function EditableName({
     );
   }
   return (
-    <Tooltip content={task.name} side="top">
+    <Tooltip content={saving ?? task.name} side="top">
       <button
         type="button"
-        className={`min-w-0 flex-1 truncate text-left text-ink ${compact ? 'text-caption' : 'text-body'} ${bold ? 'font-semibold' : 'font-medium'}`}
+        className={`min-w-0 flex-1 truncate text-left text-ink ${compact ? 'text-caption' : 'text-body'} ${bold ? 'font-semibold' : 'font-medium'} ${saving === null ? '' : 'opacity-60'}`}
+        aria-busy={saving !== null}
         onClick={start}
       >
-        {task.name}
+        {saving ?? task.name}
       </button>
     </Tooltip>
   );
@@ -409,8 +416,9 @@ function TaskRow({
           {isMilestone ? formatDay(task.startDate) : `${days}d`}
         </button>
       </Tooltip>
+      {/* A narrow row gives the name the room of the progress. */}
       {!isMilestone && (
-        <span className="w-9 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums">
+        <span className="w-9 shrink-0 text-right text-caption font-normal text-ink-muted tabular-nums @max-[15rem]/row:hidden">
           {task.progress}%
         </span>
       )}

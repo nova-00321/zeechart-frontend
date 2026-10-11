@@ -218,7 +218,10 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Remove a member from the project. 409 for the project's last owner. */
+    /**
+     * Remove a member from the project: an owner may remove anyone, and anyone may leave (remove
+     *     themselves). 409 for the project's last owner.
+     */
     delete: operations['Members_remove'];
     options?: never;
     head?: never;
@@ -566,6 +569,12 @@ export interface components {
       createdAt: string;
       color: string;
       order: number;
+      /**
+       * @description How many changes it has had: the same number as its last revision (RevisionsService). A write
+       *     may send the one it last saw (If-Match) to be stopped when someone else changed the same thing
+       *     since (see docs/conflicts.md).
+       */
+      version: number;
       /** Format: date-time */
       updatedAt: string;
       parentId: string | null;
@@ -609,6 +618,12 @@ export interface components {
       members: components['schemas']['Member'][];
       /** Format: date-time */
       createdAt: string;
+      /**
+       * @description How many changes it has had: the same number as its last revision (RevisionsService). A write
+       *     may send the one it last saw (If-Match) to be stopped when someone else changed the same thing
+       *     since (see docs/conflicts.md).
+       */
+      version: number;
       /** Format: date-time */
       updatedAt: string;
     };
@@ -623,6 +638,12 @@ export interface components {
       projectId: string;
       /** Format: date-time */
       createdAt: string;
+      /**
+       * @description How many changes it has had: the same number as its last revision (RevisionsService). A write
+       *     may send the one it last saw (If-Match) to be stopped when someone else changed the same thing
+       *     since (see docs/conflicts.md).
+       */
+      version: number;
       /** Format: date-time */
       updatedAt: string;
       project: components['schemas']['Project'];
@@ -648,6 +669,7 @@ export interface components {
       endDate?: string;
     };
     CreateProjectDto: {
+      /** @description Trimmed; a name of only spaces is refused. At most 255 characters. */
       name: string;
       description?: string;
     };
@@ -664,6 +686,12 @@ export interface components {
       archived: boolean;
       /** Format: date-time */
       createdAt: string;
+      /**
+       * @description How many changes it has had: the same number as its last revision (RevisionsService). A write
+       *     may send the one it last saw (If-Match) to be stopped when someone else changed the same thing
+       *     since (see docs/conflicts.md).
+       */
+      version: number;
       /** Format: date-time */
       updatedAt: string;
       role: components['schemas']['MemberRole'];
@@ -673,6 +701,7 @@ export interface components {
       addedBy: components['schemas']['AddedByDto'] | null;
     };
     UpdateProjectDto: {
+      /** @description Trimmed; a name of only spaces is refused. At most 255 characters. */
       name?: string;
       description?: string;
       archived?: boolean;
@@ -795,6 +824,12 @@ export interface components {
       type: string;
       /** @description Days the successor waits after the predecessor; negative lets them overlap. */
       lagDays: number;
+      /**
+       * @description How many changes it has had: the same number as its last revision (RevisionsService). A write
+       *     may send the one it last saw (If-Match) to be stopped when someone else changed the same thing
+       *     since (see docs/conflicts.md).
+       */
+      version: number;
       /** Format: date-time */
       createdAt: string;
       fromTask: components['schemas']['Task'];

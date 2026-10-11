@@ -57,7 +57,13 @@ import { EventModal } from '../events';
 import { chartHover } from './chart-hover';
 import ChartTooltip from './ChartTooltip';
 import { isLinkBroken, LinkControl, LinkNotice, type LinkNoticeState } from '../dependencies';
-import { EditTaskModal, TaskRow, DeleteTasksDialog, GroupTasksDialog } from '../tasks';
+import {
+  EditTaskModal,
+  TaskRow,
+  DeleteTasksDialog,
+  GroupTasksDialog,
+  useEditingTask,
+} from '../tasks';
 
 import ChartMenu, { type ChartMenuState } from './ChartMenu';
 import { forgetColumnWidths, isExpanded, placeAfterRowDrag, reloadRows } from './chart-rows';
@@ -175,8 +181,7 @@ export default function ChartBoard({
   const [eventDialog, setEventDialog] = useState<{ event?: ProjectEvent; start?: string } | null>(
     null,
   );
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const editing = tasks.find((task) => task.id === editingId);
+  const [editing, setEditingId] = useEditingTask();
 
   // How many rows fit in the chart. Empty rows are added after the tasks up to that many, so the
   // grid reaches the bottom instead of stopping under the last task.
@@ -569,12 +574,15 @@ export default function ChartBoard({
     [clearLinks],
   );
   // Double-click opens the editor.
-  const openEditor = useCallback((event: MouseEvent, item: ChartItem) => {
-    if (isFiller(item) || isLocked()) return;
-    event.preventDefault();
-    chartHover.set(null);
-    setEditingId(item.id);
-  }, []);
+  const openEditor = useCallback(
+    (event: MouseEvent, item: ChartItem) => {
+      if (isFiller(item) || isLocked()) return;
+      event.preventDefault();
+      chartHover.set(null);
+      setEditingId(item.id);
+    },
+    [setEditingId],
+  );
 
   // --- Right-click menu ---------------------------------------------------------------------------
   // On a bar or a row of the list: Edit, Duplicate, Group, Delete. On empty grid: a new task,
@@ -1214,6 +1222,7 @@ export default function ChartBoard({
       rowHeight,
       half,
       locked,
+      setEditingId,
     ],
   );
 
@@ -1249,12 +1258,15 @@ export default function ChartBoard({
     ? { title: 'No project selected', hint: 'Select a project to see its timeline.' }
     : status === 'loading'
       ? { title: 'Loading tasks…', hint: '' }
-      : !canEdit
-        ? { title: 'This chart is empty', hint: 'Nothing has been planned here yet.' }
-        : {
-            title: 'Your chart is empty',
-            hint: 'Add your first task above to start building the timeline.',
-          };
+      : status === 'error' && !tasksProp
+        ? { title: "Couldn't load the tasks", hint: 'Check your connection and try again.' }
+        : !canEdit
+          ? { title: 'This chart is empty', hint: 'Nothing has been planned here yet.' }
+          : {
+              title: 'Your chart is empty',
+              hint: 'Add your first task above to start building the timeline.',
+            };
+  const failed = status === 'error' && !tasksProp && !!selectedProjectId;
 
   return (
     <section
@@ -1326,6 +1338,17 @@ export default function ChartBoard({
           <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 px-4 text-center">
             <p className="text-lead font-semibold text-ink">{message.title}</p>
             {message.hint && <p className="text-body text-ink-muted">{message.hint}</p>}
+            {failed && (
+              <button
+                type="button"
+                className="pointer-events-auto mt-2 btn btn-secondary btn-sm"
+                onClick={() =>
+                  selectedProjectId && void useAppStore.getState().fetchTasks(selectedProjectId)
+                }
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
       </div>

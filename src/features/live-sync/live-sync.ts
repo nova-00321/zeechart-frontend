@@ -4,6 +4,7 @@ import { getToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 import type { LiveMember } from '../chart/chart-view-slice';
+import { leftHere } from '../members/member-slice';
 import { anchorAt, type CursorAnchor } from './cursor-anchors';
 import { CURSOR_AREA, liveCursors, type LiveCursor } from './live-cursors';
 import { sharingOn } from './sharing';
@@ -212,7 +213,13 @@ export function startLiveSync(): () => void {
   socket.on('changed', (message: ChangeMessage) => {
     // A change of members: of the project on screen, or your own in any project (only those reach
     // a tab that doesn't have the project open).
-    if (message.entity === 'member') return queue(RELOADS.member);
+    if (message.entity === 'member') {
+      // Someone left or was removed: gone from the list at once, not only after the reload (which
+      // waits for a quiet moment, and a tab in the background may run its timers late).
+      if (message.action === 'delete' && message.id)
+        useAppStore.getState().forgetMember(message.id);
+      return queue(RELOADS.member);
+    }
     // About a project that is no longer on screen (it was switched a moment ago).
     if (message.projectId !== selected()) return;
     if (message.entity === 'project' && message.action === 'delete') {
@@ -260,8 +267,9 @@ export function startLiveSync(): () => void {
     const before = selected();
     const results = await Promise.all(now.map((reload) => loaders[reload]()));
     running = false;
-    // The project on screen left the list without being deleted: you were removed from it.
-    if (before && !selected() && !announced.has(before)) {
+    // The project on screen left the list without being deleted: you were removed from it (unless
+    // you left it yourself, here).
+    if (before && !selected() && !announced.has(before) && !leftHere.has(before)) {
       toast.info('You no longer have access to this project', {
         description: 'An owner removed you from it.',
       });
@@ -286,6 +294,11 @@ export function startLiveSync(): () => void {
   window.addEventListener('pointercancel', release, true);
   // Let go outside the window, or the window lost focus mid-drag: no pointerup comes.
   window.addEventListener('blur', release);
+  // Back on screen: what came in while hidden is loaded now (a hidden tab's timers run late).
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && pending.size > 0) schedule(0);
+  };
+  document.addEventListener('visibilitychange', onVisible);
   // --- Cursors: where the others point, and where this tab does ---------------------------------
   socket.on('cursor', (message: CursorMessage) => {
     if (message.projectId !== selected()) return;
@@ -375,6 +388,7 @@ export function startLiveSync(): () => void {
     window.removeEventListener('pointerup', release, true);
     window.removeEventListener('pointercancel', release, true);
     window.removeEventListener('blur', release);
+    document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('wheel', onScroll);
     window.removeEventListener('scroll', onScroll, { capture: true });

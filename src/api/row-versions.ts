@@ -1,0 +1,137 @@
+import { api, CLIENT_ID } from './client';
+// Its middleware first (the sign-in token is on a request before it is copied here).
+import { getToken } from './session';
+
+// Conflict checks (backend #21, docs/conflicts.md). Every project, task, event and link has a
+// version: how many changes it has had. A save says which version it was made from (If-Match), and
+// the server refuses it (409) when someone else changed the same fields since, instead of quietly
+// writing over their change.
+//
+// Done here, for every request, so no screen has to remember: each answer that carries rows is
+// read for their versions, and each save of one row (PATCH / DELETE /tasks, /events, /dependencies,
+// /projects/:id…) is sent with the version last seen for it. A dialog that was opened on an older
+// copy says so with withBaseVersions (its edit is based on what it showed, not on what came in
+// meanwhile). A refused save becomes a ConflictError, which the conflict dialog shows (Keep theirs
+// / Use mine; see features/revisions/ConflictDialog.tsx).
+
+/** The version last seen of each row (by id). */
+const seen = new Map<string, number>();
+/** Versions a running edit is based on, over what was seen since (see withBaseVersions). */
+const based = new Map<string, number>();
+
+/** The version last seen of a row, if any. */
+export const versionOf = (id: string) => seen.get(id);
+
+/**
+ * Runs an edit made from an older copy of some rows (a dialog opened a while ago): its saves are
+ * sent with those versions, so a change someone made since to the same fields is caught.
+ */
+export async function withBaseVersions<T>(
+  versions: Record<string, number | undefined>,
+  edit: () => Promise<T>,
+): Promise<T> {
+  const set = Object.entries(versions).filter(
+    (entry): entry is [string, number] => typeof entry[1] === 'number',
+  );
+  set.forEach(([id, version]) => based.set(id, version));
+  try {
+    return await edit();
+  } finally {
+    set.forEach(([id, version]) => {
+      if (based.get(id) === version) based.delete(id);
+    });
+  }
+}
+
+/** The row a save is about: `/tasks/<id>`, `/events/<id>/…`, `/projects/<id>`, … */
+const ROW =
+  /\/(tasks|events|dependencies|projects)\/([0-9a-f-]{36})(?:\/(parent|move|type|archive|reopen))?$/i;
+
+/** Remembers the version of every row in an answer (a row, or a list of rows). */
+function remember(body: unknown) {
+  for (const row of Array.isArray(body) ? body : [body]) {
+    const item = row as { id?: unknown; version?: unknown } | null;
+    if (item && typeof item.id === 'string' && typeof item.version === 'number') {
+      seen.set(item.id, item.version);
+    }
+  }
+}
+
+/** What the server says about a refused save (docs/conflicts.md). */
+export interface ConflictDetails {
+  conflict: true;
+  fields: string[];
+  changedBy: { id: string; name: string } | null;
+  current: Record<string, unknown> | null;
+  version: number | null;
+}
+
+/** A save refused because someone else changed the same thing meanwhile. */
+export interface Conflict {
+  message: string;
+  details: ConflictDetails;
+  /** Sends the same save again over what is there now ("Use mine"). Resolves whether it worked. */
+  retry: () => Promise<boolean>;
+}
+
+const conflictListeners = new Set<(conflict: Conflict) => void>();
+/** Told of every refused save (the conflict dialog listens). Returns the function that stops it. */
+export function onConflict(listener: (conflict: Conflict) => void): () => void {
+  conflictListeners.add(listener);
+  return () => conflictListeners.delete(listener);
+}
+
+/** Saves of one row, kept until their answer, to send again on "Use mine". */
+const copies = new WeakMap<Request, Request>();
+
+api.use({
+  onRequest({ request }) {
+    if (request.method !== 'PATCH' && request.method !== 'DELETE') return;
+    const id = ROW.exec(new URL(request.url).pathname)?.[2];
+    if (!id) return;
+    const version = based.get(id) ?? seen.get(id);
+    if (version !== undefined && !request.headers.has('If-Match')) {
+      request.headers.set('If-Match', String(version));
+    }
+    copies.set(request, request.clone());
+    return request;
+  },
+  async onResponse({ request, response }) {
+    const json = response.headers.get('content-type')?.includes('application/json');
+    if (!json) return;
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => undefined);
+    if (response.ok) {
+      remember(body);
+      return;
+    }
+    const error = body as { message?: unknown; details?: ConflictDetails } | undefined;
+    if (response.status !== 409 || !error?.details?.conflict) return;
+    const { details } = error;
+    const id = ROW.exec(new URL(request.url).pathname)?.[2];
+    if (id && typeof details.version === 'number') seen.set(id, details.version);
+    const copy = copies.get(request);
+    const conflict: Conflict = {
+      message: typeof error.message === 'string' ? error.message : 'Someone changed this meanwhile',
+      details,
+      retry: async () => {
+        if (!copy) return false;
+        const again = copy.clone();
+        const token = getToken();
+        if (token) again.headers.set('Authorization', `Bearer ${token}`);
+        again.headers.set('X-Client-Id', CLIENT_ID);
+        if (typeof details.version === 'number') {
+          again.headers.set('If-Match', String(details.version));
+        }
+        const answer = await fetch(again);
+        if (answer.ok) {
+          remember(await answer.json().catch(() => undefined));
+        }
+        return answer.ok;
+      },
+    };
+    conflictListeners.forEach((listener) => listener(conflict));
+  },
+});
