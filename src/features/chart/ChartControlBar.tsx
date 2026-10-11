@@ -3,7 +3,7 @@ import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePi
 import { toIsoDate } from '../../components/ui/calendar';
 import Tooltip from '../../components/ui/Tooltip';
 import { ZoomSlider } from '../../components/ui/ZoomSlider';
-import { useAppStore } from '../../store/app-store';
+import { canEditProject, useAppStore } from '../../store/app-store';
 import { DEFAULT_ZOOM } from './chart-view-slice';
 import {
   ExpandIcon,
@@ -138,6 +138,8 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const setSnapEnabled = useAppStore((state) => state.setSnapEnabled);
   const chartLocked = useAppStore((state) => state.chartLocked);
   const setChartLocked = useAppStore((state) => state.setChartLocked);
+  // A viewer's chart is always read-only: a Lock switch would do nothing for them.
+  const canEdit = useAppStore(canEditProject);
   const halfRows = useAppStore((state) => state.halfRows);
   const liveSharing = useAppStore((state) => state.liveSharing);
   const setLiveSharing = useAppStore((state) => state.setLiveSharing);
@@ -256,7 +258,7 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
             tip="Jump to today"
             onClick={onJumpToToday}
           />
-          {TOOLS.map((tool) => (
+          {TOOLS.filter((tool) => canEdit || tool.id !== 'lock').map((tool) => (
             <ToolSwitch
               key={tool.id}
               icon={tool.icon}

@@ -5,7 +5,7 @@ import { registerChartAnchors } from '../live-sync';
 import { chartAnchors } from './chart-cursor-anchors';
 import type { Dependency, DependencyType, ProjectEvent, Task } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
-import { useAppStore } from '../../store/app-store';
+import { canEditProject, editLocked, useAppStore } from '../../store/app-store';
 import Tooltip from '../../components/ui/Tooltip';
 import { toast } from '../../store/toast-store';
 import { ExitFullscreenIcon, FullscreenIcon } from '../../components/icons/icons';
@@ -74,7 +74,7 @@ const HALF_ROW_HEIGHT = 22;
 const BAR_HEIGHT = 20;
 const HALF_BAR_HEIGHT = 12;
 const currentRowHeight = () => (useAppStore.getState().halfRows ? HALF_ROW_HEIGHT : ROW_HEIGHT);
-const isLocked = () => useAppStore.getState().chartLocked;
+const isLocked = () => editLocked(useAppStore.getState());
 const HEADER_HEIGHT = 48;
 /** No events: what the layout is given while the Events row is hidden. */
 const NO_EVENTS: readonly ProjectEvent[] = [];
@@ -148,7 +148,8 @@ export default function ChartBoard({
   // drags, no menus, no editor, no edits in the list); scrolling, zoom, folding and hover still work.
   // The handlers read both switches from the store when they run (isLocked, currentRowHeight), so
   // they stay the same functions.
-  const locked = useAppStore((state) => state.chartLocked);
+  const locked = useAppStore(editLocked);
+  const canEdit = useAppStore(canEditProject);
   // The Half switch: rows (and bars) half as tall.
   const half = useAppStore((state) => state.halfRows);
   const rowHeight = half ? HALF_ROW_HEIGHT : ROW_HEIGHT;
@@ -898,7 +899,7 @@ export default function ChartBoard({
   useEffect(
     () =>
       useAppStore.subscribe((state, previous) => {
-        if (state.chartLocked && !previous.chartLocked) {
+        if (editLocked(state) && !editLocked(previous)) {
           setLinkControl(null);
           setMenu(null);
         }
@@ -1248,10 +1249,12 @@ export default function ChartBoard({
     ? { title: 'No project selected', hint: 'Select a project to see its timeline.' }
     : status === 'loading'
       ? { title: 'Loading tasks…', hint: '' }
-      : {
-          title: 'Your chart is empty',
-          hint: 'Add your first task above to start building the timeline.',
-        };
+      : !canEdit
+        ? { title: 'This chart is empty', hint: 'Nothing has been planned here yet.' }
+        : {
+            title: 'Your chart is empty',
+            hint: 'Add your first task above to start building the timeline.',
+          };
 
   return (
     <section

@@ -30,7 +30,9 @@ export default function AddTaskBoard() {
   const trimmed = name.trim();
   // The date range fills in one end at a time, so both ends must be there.
   const hasDates = Boolean(range?.from && range.to);
-  const canAdd = Boolean(selected) && trimmed.length > 0 && hasDates && !creating;
+  // A viewer can't add tasks: the form stays, disabled, saying why.
+  const viewer = selected?.role === 'viewer';
+  const canAdd = Boolean(selected) && !viewer && trimmed.length > 0 && hasDates && !creating;
 
   const submit = async () => {
     if (!canAdd || !selected || !range?.from || !range.to) return;
@@ -64,10 +66,19 @@ export default function AddTaskBoard() {
         <h2 id="add-task-heading" className="text-lead text-ink">
           Add task
         </h2>
+        {viewer && (
+          <span className="mr-auto text-caption text-ink-muted">You can view, not edit</span>
+        )}
         <button
           type="submit"
           disabled={!canAdd}
-          title={selected ? undefined : 'Select a project first'}
+          title={
+            !selected
+              ? 'Select a project first'
+              : viewer
+                ? 'You can view this project, not change it'
+                : undefined
+          }
           className="btn btn-primary btn-sm"
         >
           {creating ? 'Adding…' : 'Add'}
@@ -76,9 +87,9 @@ export default function AddTaskBoard() {
 
       <hr className="border-t border-line" />
 
-      {/* Disabling the fieldset disables every control inside it while no project is selected. */}
+      {/* Disabling the fieldset disables every control inside it while no project is selected, or it is only yours to view. */}
       <fieldset
-        disabled={!selected}
+        disabled={!selected || viewer}
         className="m-0 grid min-w-0 gap-x-3 gap-y-2 border-0 p-0 @xs:grid-cols-2"
       >
         <Input

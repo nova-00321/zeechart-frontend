@@ -3,7 +3,7 @@ import { TASK_PRIORITY_OPTIONS } from '../../api/task-options';
 import Dropdown from '../../components/ui/Dropdown';
 import Modal from '../../components/ui/Modal';
 import Tooltip from '../../components/ui/Tooltip';
-import { useAppStore } from '../../store/app-store';
+import { canEditProject, useAppStore } from '../../store/app-store';
 import {
   CloseIcon,
   ExpandIcon,
@@ -48,6 +48,8 @@ export default function TaskBoard() {
   const tasks = useAppStore((state) => state.tasks);
   const status = useAppStore((state) => state.tasksStatus);
   const busy = useAppStore((state) => state.tasksBusy);
+  // A viewer only looks: no checkboxes, menus or actions.
+  const canEdit = useAppStore(canEditProject);
 
   // The checked tasks live in the store, because a bar clicked on the chart checks its task here.
   const checkedInStore = useAppStore((state) => state.checkedTaskIds);
@@ -111,6 +113,7 @@ export default function TaskBoard() {
               onDuplicate={(id) => void duplicateTask(id)}
               onGroup={(id) => setGrouping(targets(id))}
               onUnlock={(id) => void releaseGroup(id)}
+              readOnly={!canEdit}
             />
             {isGroup && !isCollapsed && children.length > 0 && (
               <div className="ml-4 border-l-2 border-line-strong">{renderNodes(children)}</div>
@@ -124,7 +127,7 @@ export default function TaskBoard() {
   // The actions and the list, shown in the board itself or, when expanded, in the big dialog.
   const boardBody = (
     <>
-      {checkedIds.length > 0 && (
+      {canEdit && checkedIds.length > 0 && (
         <div
           role="toolbar"
           aria-label="Actions for the checked tasks"

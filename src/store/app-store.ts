@@ -32,3 +32,10 @@ export const useAppStore = create<AppState>()(
     ...createMemberSlice(...a),
   })),
 );
+
+/** Whether you may change the selected project (a viewer only looks). */
+export const canEditProject = (state: AppState) =>
+  state.projects.find((project) => project.id === state.selectedProjectId)?.role !== 'viewer';
+
+/** The chart takes no edits: locked by the toolbar's lock, or the project is only yours to view. */
+export const editLocked = (state: AppState) => state.chartLocked || !canEditProject(state);
