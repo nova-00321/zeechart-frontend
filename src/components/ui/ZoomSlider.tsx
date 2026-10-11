@@ -119,7 +119,7 @@ export function ZoomSlider({
   const zoomIn = useHoldRepeat({ ...holdOptions, direction: 1 });
 
   return (
-    <div role="group" aria-label="Zoom" className={`flex items-center gap-2 ${className}`}>
+    <div role="group" aria-label="Zoom" className={`flex min-w-0 items-center gap-2 ${className}`}>
       <button
         type="button"
         className="btn touch-none btn-sm btn-ghost btn-icon select-none"
@@ -140,7 +140,8 @@ export function ZoomSlider({
       </button>
 
       <Slider
-        className="w-36"
+        // Narrower when there is no room (a phone), down to a short track.
+        className="w-36 min-w-16 shrink"
         aria-label="Zoom level"
         value={value}
         onValueChange={set}

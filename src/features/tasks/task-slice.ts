@@ -70,7 +70,10 @@ export interface TaskSlice {
   /** Delete the tasks; sub-tasks of a deleted group become top-level. Resolves true if all went. */
   deleteTasks: (ids: string[]) => Promise<boolean>;
   setTasksPriority: (ids: string[], priority: TaskPriority) => Promise<boolean>;
-  /** Create a group spanning the tasks' dates and move the tasks under it. */
+  /**
+   * Create a group spanning the tasks' dates and move the tasks under it. Resolves true once the
+   * group exists (even if moving a task into it failed), so a retry does not make a second one.
+   */
   groupTasks: (ids: string[], name: string) => Promise<boolean>;
 }
 
@@ -129,6 +132,9 @@ const saveCounter = new Map<string, number>();
 // Counts the drags. A reload that began before the latest drag must not put its answer over the
 // dates that drag has already drawn.
 let moveCount = 0;
+
+/** Tasks this tab deleted: their Edit dialog closes without "This task was deleted". */
+export const deletedHere = new Set<string>();
 
 /**
  * The links of the shown project: loaded here, together with the tasks (the server moves tasks when
@@ -601,6 +607,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
         );
       }),
     );
+    for (const id of gone) deletedHere.add(id);
     set((state) => ({
       dependencies: state.dependencies.filter(
         (link) => !gone.has(link.fromTaskId) && !gone.has(link.toTaskId),
@@ -669,6 +676,9 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     const first = members[0];
     if (tasksBusy || !first || !tasksProjectId) return false;
     set({ tasksBusy: true });
+    // Once the group exists, a retry would make a second one: resolve true from then on (the
+    // dialog closes), even when moving the tasks into it, or the reload, failed.
+    let made = false;
     const days = (task: Task) => [task.startDate.slice(0, 10), task.endDate.slice(0, 10)] as const;
     try {
       // The group covers every member's dates (ISO dates sort as text).
@@ -686,6 +696,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
             .sort()
             .reverse()[0] ?? days(first)[1],
       });
+      made = true;
       const results = await Promise.allSettled(
         members.map((task) => tasksApi.setTaskParent(task.id, group.id)),
       );
@@ -698,7 +709,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
         toast.error("Couldn't move every task into the group", {
           description: messageOf(failed.reason, 'Something went wrong. Try again.'),
         });
-        return false;
+        return true;
       }
       toast.success('Group created', {
         description: `“${name}” now holds ${members.length} ${members.length === 1 ? 'item' : 'items'}.`,
@@ -709,10 +720,10 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       // The group may exist already (only the reload failed): show what the server has, so a retry
       // does not make a second one.
       void get().refreshTasks();
-      toast.error("Couldn't create the group", {
+      toast.error(made ? "Couldn't finish the group" : "Couldn't create the group", {
         description: messageOf(error, 'Something went wrong. Try again.'),
       });
-      return false;
+      return made;
     }
   },
 });

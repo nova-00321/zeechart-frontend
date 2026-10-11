@@ -8,6 +8,7 @@ import { ThemeSwitch } from '../../features/theme';
 
 import { UserMenu } from '../../features/auth';
 import { NotificationMenu } from '../../features/members';
+import { ConflictDialog } from '../../features/revisions';
 
 const Board = () => {
   // Others' changes to the open project show up here without a reload (see live-sync).
@@ -43,6 +44,8 @@ const Board = () => {
         <ChartBoard />
         <LiveCursors />
       </main>
+      {/* A save refused because someone changed the same thing meanwhile (backend #21). */}
+      <ConflictDialog />
     </div>
   );
 };

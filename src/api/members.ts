@@ -49,3 +49,20 @@ export async function changeRole(id: string, role: MemberRole): Promise<Member> 
   }
   return data;
 }
+
+/**
+ * DELETE /members/:id: take someone out of the project (owners), or leave it yourself (anyone).
+ * The last owner can't leave (409).
+ */
+export async function removeMember(id: string): Promise<void> {
+  const { error, response } = await request(() =>
+    api.DELETE('/members/{id}', { params: { path: { id } } }),
+  );
+  if (!response.ok) {
+    const message =
+      response.status === 409
+        ? (messageFromBody(error) ?? "Couldn't remove them.")
+        : failureMessage(response.status, error, "Couldn't remove them.");
+    throw new ApiError(message, response.status);
+  }
+}

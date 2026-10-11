@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { versionOf, withBaseVersions } from '../../api/row-versions';
 import type { TaskPriority, TaskType } from '../../api/task-options';
 import type { Dependency, DependencyType, Task } from '../../api/types';
-import { toIsoDate } from '../../components/ui/calendar';
+import { addDaysIso, toIsoDate } from '../../components/ui/calendar';
 import { ColorPalette } from '../../components/ui/ColorPalette';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Input } from '../../components/ui/Input';
@@ -119,6 +120,10 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   const tasks = useAppStore((state) => state.tasks);
   const dependencies = useAppStore((state) => state.dependencies);
 
+  // The task as it was when the dialog opened: what the edit is compared with, and the version it is
+  // based on. Live updates change the `task` prop meanwhile; they must not count as edits of this
+  // dialog (Save would write them back over the other person's change).
+  const [opened] = useState(() => ({ ...task, version: versionOf(task.id) ?? task.version }));
   const [name, setName] = useState(task.name);
   const [color, setColor] = useState(task.color);
   const [colorOpen, setColorOpen] = useState(false);
@@ -186,18 +191,29 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   const isMilestone = type === 'milestone';
   const startIso = start ? toIsoDate(start) : '';
   // A milestone is one day: its end is its start.
-  const endIso = isMilestone ? startIso : end ? toIsoDate(end) : '';
+  // A group with tasks spans them: it can be moved (a new start), but its length stays.
+  const fitted = type === 'group' && hasChildren;
+  const span = Math.round(
+    (parseDay(opened.endDate).getTime() - parseDay(opened.startDate).getTime()) / 86_400_000,
+  );
+  const endIso = isMilestone
+    ? startIso
+    : fitted && startIso
+      ? addDaysIso(startIso, span)
+      : end
+        ? toIsoDate(end)
+        : '';
   const datesOk = Boolean(startIso && endIso) && endIso >= startIso;
 
   const fieldPatch = () => {
     const patch: Parameters<ReturnType<typeof useAppStore.getState>['updateTask']>[1] = {};
-    if (trimmed !== task.name) patch.name = trimmed;
-    if (color !== task.color) patch.color = color;
-    if (startIso !== task.startDate.slice(0, 10)) patch.startDate = startIso;
-    if (endIso !== task.endDate.slice(0, 10)) patch.endDate = endIso;
-    if (priority !== task.priority) patch.priority = priority;
-    if (percent !== task.progress) patch.progress = percent;
-    if (notes.trim() !== (task.description ?? '')) patch.description = notes.trim();
+    if (trimmed !== opened.name) patch.name = trimmed;
+    if (color !== opened.color) patch.color = color;
+    if (startIso !== opened.startDate.slice(0, 10)) patch.startDate = startIso;
+    if (endIso !== opened.endDate.slice(0, 10)) patch.endDate = endIso;
+    if (priority !== opened.priority) patch.priority = priority;
+    if (percent !== opened.progress) patch.progress = percent;
+    if (notes.trim() !== (opened.description ?? '')) patch.description = notes.trim();
     return patch;
   };
   const linksChanged =
@@ -205,8 +221,8 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
     JSON.stringify(initialLinks.map((link) => [link.id, link.fromTaskId, link.type, link.lagDays]));
   const changed =
     Object.keys(fieldPatch()).length > 0 ||
-    type !== task.type ||
-    (parentId || null) !== task.parentId ||
+    type !== opened.type ||
+    (parentId || null) !== opened.parentId ||
     linksChanged;
   const canSave = changed && trimmed.length > 0 && datesOk && progressOk && !saving;
 
@@ -216,10 +232,12 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
     setSaving(true);
     setLinkError(null);
     const store = useAppStore.getState();
-    const done = await (async () => {
-      if (type !== task.type && !(await store.changeTaskType(task.id, type))) return false;
+    // Saved as an edit of the version the dialog opened on (a change made since by someone else to
+    // the same fields is caught: backend #21).
+    const done = await withBaseVersions({ [task.id]: opened.version }, async () => {
+      if (type !== opened.type && !(await store.changeTaskType(task.id, type))) return false;
       const newParent = parentId || null;
-      if (newParent !== task.parentId) {
+      if (newParent !== opened.parentId) {
         // To the end of its new group (or of the top level).
         const level = useAppStore
           .getState()
@@ -254,7 +272,7 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
         }
       }
       return true;
-    })();
+    });
     // Links push tasks, groups refit: show what the server has now.
     await useAppStore.getState().refreshTasks();
     setSaving(false);
@@ -354,11 +372,17 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
             <DatePicker
               label="End date"
               className="input-sm"
-              value={isMilestone ? start : end}
+              value={isMilestone ? start : fitted && endIso ? parseDay(endIso) : end}
               onChange={setEnd}
               minDate={start}
-              disabled={isMilestone}
-              hint={isMilestone ? 'A milestone is one day.' : undefined}
+              disabled={isMilestone || fitted}
+              hint={
+                isMilestone
+                  ? 'A milestone is one day.'
+                  : fitted
+                    ? 'A group spans its tasks: a new start moves it.'
+                    : undefined
+              }
               error={
                 !isMilestone && !datesOk && start && end ? 'Ends before it starts.' : undefined
               }

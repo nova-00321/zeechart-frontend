@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { versionOf, withBaseVersions } from '../../api/row-versions';
 import type { ProjectEvent } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
 import { ColorPalette } from '../../components/ui/ColorPalette';
@@ -34,7 +35,22 @@ export default function EventModal({ event, start, onClose }: EventModalProps) {
   const [from, setFrom] = useState<Date>(parseDay(first));
   const [to, setTo] = useState<Date>(parseDay(last));
   const [colorOpen, setColorOpen] = useState(false);
+  // The event as the dialog opened on it: what the edit is compared with, and the version it is
+  // based on (backend #21). A live update meanwhile is not an edit made here.
+  const [opened] = useState(() =>
+    event
+      ? {
+          name: event.name,
+          color: event.color,
+          first,
+          last,
+          version: versionOf(event.id) ?? event.version,
+        }
+      : null,
+  );
   const [busy, setBusy] = useState(false);
+  // Delete asks first: the button turns into "Yes, delete" and "Keep".
+  const [confirming, setConfirming] = useState(false);
 
   const trimmed = name.trim();
   const canSave = trimmed.length > 0 && to >= from && !busy;
@@ -47,8 +63,19 @@ export default function EventModal({ event, start, onClose }: EventModalProps) {
     setBusy(true);
     const dates = { startDate: toIsoDate(from), endDate: toIsoDate(to) };
     const { createEvent, updateEvent } = useAppStore.getState();
+    // An edit sends only what changed here, so it doesn't count as changing what someone else did.
+    const changes = opened
+      ? {
+          ...(trimmed !== opened.name ? { name: trimmed } : {}),
+          ...(color !== opened.color ? { color } : {}),
+          ...(dates.startDate !== opened.first || dates.endDate !== opened.last ? dates : {}),
+        }
+      : {};
     const done = event
-      ? await updateEvent(event.id, { name: trimmed, color, ...dates })
+      ? Object.keys(changes).length === 0 ||
+        (await withBaseVersions({ [event.id]: opened?.version }, () =>
+          updateEvent(event.id, changes),
+        ))
       : await createEvent({ name: trimmed, color, ...dates, projectId: projectId! });
     setBusy(false);
     if (done) onClose();
@@ -71,12 +98,32 @@ export default function EventModal({ event, start, onClose }: EventModalProps) {
       title="Event"
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          {event ? (
+          {event && confirming ? (
+            <div role="group" aria-label="Delete this event?" className="flex items-center gap-2">
+              <span className="text-body text-ink-muted">Delete it?</span>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={() => void remove()}
+              >
+                Yes, delete
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => setConfirming(false)}
+              >
+                Keep
+              </button>
+            </div>
+          ) : event ? (
             <button
               type="button"
               className="btn btn-secondary"
               disabled={busy}
-              onClick={() => void remove()}
+              onClick={() => setConfirming(true)}
             >
               Delete Event
             </button>

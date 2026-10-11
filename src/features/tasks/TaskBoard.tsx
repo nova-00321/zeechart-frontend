@@ -15,10 +15,11 @@ import EditTaskModal from './EditTaskModal';
 import { DeleteTasksDialog, GroupTasksDialog } from './TaskDialogs';
 import { buildTaskTree, type TaskNode } from './task-tree';
 import TaskRow from './TaskRow';
+import { useEditingTask } from './use-editing-task';
 
-// Three rows across once the list is 36rem wide, two from 28rem, else one. Container queries,
-// so the columns follow the board's own width, not the window's.
-const GRID = 'grid gap-2 p-1.5 @md:grid-cols-2 @xl:grid-cols-3';
+// Three rows across once the list is 42rem wide (so names still have room), two from 28rem, else
+// one. Container queries, so the columns follow the board's own width, not the window's.
+const GRID = 'grid gap-2 p-1.5 @md:grid-cols-2 @2xl:grid-cols-3';
 // The expanded dialog is wide enough for a fourth column.
 const GRID_BIG = `${GRID} @5xl:grid-cols-4`;
 
@@ -55,7 +56,7 @@ export default function TaskBoard() {
   const checkedInStore = useAppStore((state) => state.checkedTaskIds);
   // Ids waiting for the delete confirmation; null when the dialog is closed.
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditingId] = useEditingTask();
   // Ids waiting for a group name; null when the dialog is closed.
   const [grouping, setGrouping] = useState<string[] | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -74,7 +75,6 @@ export default function TaskBoard() {
     () => tasks.filter((task) => checkedInStore.includes(task.id)).map((task) => task.id),
     [checkedInStore, tasks],
   );
-  const editing = tasks.find((task) => task.id === editingId);
 
   const select = (ids: string[]) => useAppStore.getState().setCheckedTaskIds(ids);
   const toggleChecked = (id: string) =>

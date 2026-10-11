@@ -69,8 +69,22 @@ export const useToastStore = create<ToastState>()((set, get) => ({
   },
 }));
 
+/**
+ * Error descriptions not to show for a moment, because something else says them already: a save
+ * refused for a conflict is told by the conflict dialog, not again by the screen that made it.
+ */
+const muted = new Map<string, number>();
+export function muteErrorsSaying(description: string, ms = 3000) {
+  muted.set(description, Date.now() + ms);
+}
+const isMuted = (variant: ToastVariant, options?: ToastOptions) => {
+  const until =
+    variant === 'error' && options?.description ? muted.get(options.description) : undefined;
+  return until !== undefined && until > Date.now();
+};
+
 const show = (variant: ToastVariant) => (title: string, options?: ToastOptions) =>
-  useToastStore.getState().show(variant, title, options);
+  isMuted(variant, options) ? -1 : useToastStore.getState().show(variant, title, options);
 
 export const toast = {
   success: show('success'),

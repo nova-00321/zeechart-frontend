@@ -262,6 +262,9 @@ function textColorFor(fill: unknown): string {
   return 0.299 * r! + 0.587 * g! + 0.114 * b! < 150 ? '#ffffff' : '#111827';
 }
 
+/** A name beside its bar is cut to this width (with "…"), so it does not run across the chart. */
+const OUTSIDE_LABEL_MAX = 240;
+
 /**
  * Put each bar's name on it: inside when the whole name fits, otherwise to the right of the bar.
  * Runs before a layer is drawn, so every redraw (a drag, a resize, a new zoom) has labels that
@@ -300,13 +303,15 @@ function syncLabels(layer: Konva.Layer) {
         listening: false,
         fontStyle: '600',
         wrap: 'none',
+        // A long name stops at its width with "…" (see OUTSIDE_LABEL_MAX).
+        ellipsis: true,
         verticalAlign: 'middle',
       });
     if (!existing) slider.add(label);
     label.text(name);
     label.fontSize(barLabels.size);
     label.fontFamily(getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif');
-    const textWidth = label.measureSize(name).width;
+    const textWidth = Math.ceil(label.measureSize(name).width) + 1;
     const barWidth = slider.width();
     const isGroup = body.className !== 'Rect';
     const fits = textWidth + 20 <= barWidth;
@@ -317,6 +322,7 @@ function syncLabels(layer: Konva.Layer) {
       // A group's bracket is a thin line: the name is centred under it.
       label.setAttrs({
         x: (barWidth - textWidth) / 2,
+        width: textWidth,
         y: 10,
         height: 14,
         fill: barLabels.ink,
@@ -326,6 +332,7 @@ function syncLabels(layer: Konva.Layer) {
     } else if (fits && !isGroup) {
       label.setAttrs({
         x: (barWidth - textWidth) / 2,
+        width: textWidth,
         y: 0,
         height: slider.height(),
         fill: textColorFor(body.getAttr('fill')),
@@ -336,6 +343,7 @@ function syncLabels(layer: Konva.Layer) {
       // Not enough room on the bar: to its right, with a halo so lines under it stay readable.
       label.setAttrs({
         x: barWidth + 8,
+        width: Math.min(textWidth, OUTSIDE_LABEL_MAX),
         y: 0,
         height: slider.height(),
         fill: barLabels.ink,

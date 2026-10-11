@@ -7,3 +7,4 @@ export { buildTaskTree, type TaskNode } from './task-tree';
 export { default as TaskBoard } from './TaskBoard';
 export { DeleteTasksDialog, GroupTasksDialog } from './TaskDialogs';
 export { default as TaskRow } from './TaskRow';
+export { useEditingTask } from './use-editing-task';

@@ -177,7 +177,8 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
       role="toolbar"
       data-cursor-anchor="chart:toolbar"
       aria-label="Chart controls"
-      className="flex items-center gap-x-4 border-b border-line px-card-x py-2"
+      // Wraps on a narrow screen instead of pushing the controls out of sight.
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-card-x py-2"
     >
       {/* On the left, by itself: whether this tab shows others' changes as they happen (owners). */}
       {!invited && (
@@ -198,13 +199,14 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
           </span>
         </Tooltip>
       )}
-      {/* Who has the project open right now (while sharing), and the owner's members panel. */}
+      {/* Who has the project open right now (while sharing), and the members panel. */}
       <LiveMembers />
       <MembersPanel />
       <RevisionPanel />
       <UndoRedo />
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-2">
-        <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
+      {/* On a phone: a line of its own, so the zoom and the dates have the whole width. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-2 max-md:basis-full">
+        <div className="flex max-w-full min-w-0 items-center gap-1 rounded-full border border-line bg-card py-1 pr-3 pl-4">
           <span className="text-accent-strong">
             <ZoomInIcon />
           </span>

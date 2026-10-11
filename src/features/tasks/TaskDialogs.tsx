@@ -6,7 +6,7 @@ import { useAppStore } from '../../store/app-store';
 // The two confirmations a task action can need, shared by the task board and the chart's
 // right-click menu so both ask the same way: "Delete …?" and the name of a new group.
 
-/** Asks before deleting `ids`; null keeps it closed. `onDone` runs once the tasks are deleted. */
+/** Asks before deleting `ids`; null keeps it closed. `onDone` is given the ids that are gone. */
 export function DeleteTasksDialog({
   ids,
   onClose,
@@ -22,7 +22,9 @@ export function DeleteTasksDialog({
   const confirm = async () => {
     if (!ids) return;
     await useAppStore.getState().deleteTasks(ids);
-    onDone?.(ids);
+    // Only the ones that are gone: any that could not be deleted stay checked.
+    const left = new Set(useAppStore.getState().tasks.map((task) => task.id));
+    onDone?.(ids.filter((id) => !left.has(id)));
     onClose();
   };
   return (
@@ -39,7 +41,7 @@ export function DeleteTasksDialog({
             deleted. Tasks inside a deleted group are kept.
           </>
         ) : (
-          'This cannot be undone. Tasks inside a deleted group are kept.'
+          'Undo brings them back. Tasks inside a deleted group are kept.'
         )
       }
       footer={
