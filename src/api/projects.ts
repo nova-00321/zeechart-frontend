@@ -1,5 +1,5 @@
 import { api } from './client';
-import { ApiError, failureMessage, request } from './errors';
+import { ApiError, failureMessage, messageFromBody, request } from './errors';
 import type { CreateProjectDto, Project } from './types';
 
 /** GET /projects: every project, newest first (archived ones included). */
@@ -23,6 +23,27 @@ export async function createProject(body: CreateProjectDto): Promise<Project> {
         ? 'You already have a project with this name.'
         : failureMessage(response.status, error, "Couldn't create the project.");
     throw new ApiError(message, response.status);
+  }
+  return data;
+}
+
+/**
+ * PATCH /projects/:id with a new name (owners only). A name is unique among the projects each owner
+ * owns: a taken one comes back as 409 with the server's reason. A save someone else's change
+ * overtook is a ConflictError (the conflict dialog shows it).
+ */
+export async function renameProject(id: string, name: string): Promise<Project> {
+  const { data, error, response } = await request(() =>
+    api.PATCH('/projects/{id}', { params: { path: { id } }, body: { name } }),
+  );
+  if (data === undefined) {
+    if (response.status === 409) {
+      throw new ApiError(
+        messageFromBody(error) ?? 'You already have a project with this name',
+        409,
+      );
+    }
+    throw projectFailure(response.status, error, "Couldn't rename the project.");
   }
   return data;
 }

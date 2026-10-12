@@ -109,6 +109,8 @@ export default function RevisionPanel() {
 
   if (!project) return null;
   const canEdit = project.role === 'owner' || project.role === 'editor';
+  // An archived project is read-only: its versions can be saved and starred, not restored.
+  const canRestore = canEdit && !project.archived;
 
   const fail = (title: string, error: unknown) => {
     if (!(error instanceof ApiError)) console.error(error);
@@ -297,7 +299,7 @@ export default function RevisionPanel() {
                         </span>
                       </span>
                     </Tooltip>
-                    {canEdit && (
+                    {canRestore && (
                       <button
                         type="button"
                         className="btn shrink-0 btn-secondary btn-sm"
@@ -346,7 +348,7 @@ export default function RevisionPanel() {
                   Close
                 </button>
               </Modal.Close>
-              {canEdit && (
+              {canRestore && (
                 <button
                   type="button"
                   className="btn btn-primary"

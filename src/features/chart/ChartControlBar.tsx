@@ -3,7 +3,7 @@ import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePi
 import { toIsoDate } from '../../components/ui/calendar';
 import Tooltip from '../../components/ui/Tooltip';
 import { ZoomSlider } from '../../components/ui/ZoomSlider';
-import { canEditProject, useAppStore } from '../../store/app-store';
+import { projectArchived, useAppStore } from '../../store/app-store';
 import { DEFAULT_ZOOM } from './chart-view-slice';
 import {
   ExpandIcon,
@@ -74,37 +74,46 @@ function ToolButton({
   );
 }
 
-// An icon, its name, and a small switch under it; on = green.
+// An icon, its name, and a small switch under it; on = green. A muted (disabled) one is grey and
+// can't be switched.
 function ToolSwitch({
   icon,
   label,
   checked,
   onChange,
+  disabled = false,
 }: {
   icon: ReactNode;
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
+  const on = checked && !disabled;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`flex w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-1.5 transition-colors ${
-        checked ? 'bg-accent-soft text-accent-strong' : 'text-ink-muted hover:bg-hover'
+        disabled
+          ? 'cursor-not-allowed text-ink-faint opacity-60'
+          : on
+            ? 'bg-accent-soft text-accent-strong'
+            : 'text-ink-muted hover:bg-hover'
       }`}
     >
       <span
-        className={`grid size-7 place-items-center rounded-lg ${checked ? 'bg-accent text-card' : 'bg-field'}`}
+        className={`grid size-7 place-items-center rounded-lg ${on ? 'bg-accent text-card' : 'bg-field'}`}
       >
         {icon}
       </span>
       <span className="text-caption leading-none font-medium">{label}</span>
       <span
         aria-hidden
-        className={`h-1.5 w-6 rounded-full ${checked ? 'bg-accent' : 'bg-line-strong'}`}
+        className={`h-1.5 w-6 rounded-full ${on ? 'bg-accent' : 'bg-line-strong'}`}
       />
     </button>
   );
@@ -139,8 +148,13 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
   const setSnapEnabled = useAppStore((state) => state.setSnapEnabled);
   const chartLocked = useAppStore((state) => state.chartLocked);
   const setChartLocked = useAppStore((state) => state.setChartLocked);
-  // A viewer's chart is always read-only: a Lock switch would do nothing for them.
-  const canEdit = useAppStore(canEditProject);
+  // A viewer's chart is always read-only: a Lock switch would do nothing for them. An archived
+  // project is read-only for everyone: its Lock is shown muted (it can't be switched off).
+  const viewer = useAppStore(
+    (state) =>
+      state.projects.find((project) => project.id === state.selectedProjectId)?.role === 'viewer',
+  );
+  const archived = useAppStore(projectArchived);
   const halfRows = useAppStore((state) => state.halfRows);
   const liveSharing = useAppStore((state) => state.liveSharing);
   const setLiveSharing = useAppStore((state) => state.setLiveSharing);
@@ -263,15 +277,29 @@ function ChartControlBar({ onJumpToToday, granularity }: ChartControlBarProps) {
             tip="Jump to today"
             onClick={onJumpToToday}
           />
-          {TOOLS.filter((tool) => canEdit || tool.id !== 'lock').map((tool) => (
-            <ToolSwitch
-              key={tool.id}
-              icon={tool.icon}
-              label={tool.label}
-              checked={switches[tool.id].checked}
-              onChange={switches[tool.id].set}
-            />
-          ))}
+          {TOOLS.filter((tool) => !viewer || tool.id !== 'lock').map((tool) =>
+            tool.id === 'lock' && archived ? (
+              <Tooltip key={tool.id} content="Archived: reopen the project to edit">
+                <span className="inline-flex">
+                  <ToolSwitch
+                    icon={tool.icon}
+                    label={tool.label}
+                    checked
+                    disabled
+                    onChange={switches.lock.set}
+                  />
+                </span>
+              </Tooltip>
+            ) : (
+              <ToolSwitch
+                key={tool.id}
+                icon={tool.icon}
+                label={tool.label}
+                checked={switches[tool.id].checked}
+                onChange={switches[tool.id].set}
+              />
+            ),
+          )}
         </div>
       </div>
     </div>

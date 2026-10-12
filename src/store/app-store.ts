@@ -33,9 +33,17 @@ export const useAppStore = create<AppState>()(
   })),
 );
 
-/** Whether you may change the selected project (a viewer only looks). */
-export const canEditProject = (state: AppState) =>
-  state.projects.find((project) => project.id === state.selectedProjectId)?.role !== 'viewer';
+const selectedOf = (state: AppState) =>
+  state.projects.find((project) => project.id === state.selectedProjectId);
+
+/** Whether the selected project is archived: read-only for everyone until an owner reopens it. */
+export const projectArchived = (state: AppState) => selectedOf(state)?.archived === true;
+
+/** Whether you may change the selected project (a viewer only looks; an archived one is frozen). */
+export const canEditProject = (state: AppState) => {
+  const project = selectedOf(state);
+  return project?.role !== 'viewer' && project?.archived !== true;
+};
 
 /** The chart takes no edits: locked by the toolbar's lock, or the project is only yours to view. */
 export const editLocked = (state: AppState) => state.chartLocked || !canEditProject(state);

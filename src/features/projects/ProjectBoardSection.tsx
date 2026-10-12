@@ -9,6 +9,7 @@ import {
   ArchiveIcon,
   CheckIcon,
   ChevronDownIcon,
+  EditIcon,
   ReopenIcon,
   TrashIcon,
 } from '../../components/icons/icons';
@@ -59,7 +60,18 @@ function ProjectPicker({ loading, failed }: { loading: boolean; failed: boolean 
         >
           <span className="sr-only">Project: </span>
           {selected && !loading ? (
-            <ProjectName project={selected} />
+            <>
+              <ProjectName project={selected} />
+              {/* Its status, beside the name: an archived project is read-only for everyone. */}
+              {selected.archived && (
+                <span
+                  className="badge shrink-0 badge-sm badge-warning"
+                  title="Archived: read-only until an owner reopens it"
+                >
+                  Archived
+                </span>
+              )}
+            </>
           ) : (
             <span className="min-w-0 flex-1 truncate text-left">{label}</span>
           )}
@@ -105,14 +117,15 @@ const CONFIRM_COPY: Record<
 > = {
   archive: {
     title: 'Archive project?',
-    detail: 'will be marked as archived. You can reopen it later.',
+    detail:
+      'becomes read-only for everyone: no one can change its tasks or events until it is reopened.',
     button: 'Archive',
     busy: 'Saving…',
     tone: 'btn-primary',
   },
   reopen: {
     title: 'Reopen project?',
-    detail: 'will become active again.',
+    detail: 'becomes active again: members with edit rights can change it.',
     button: 'Reopen',
     busy: 'Saving…',
     tone: 'btn-primary',
@@ -131,12 +144,15 @@ export default function ProjectBoardSection() {
   const creating = useAppStore((state) => state.creating);
   const archiving = useAppStore((state) => state.archiving);
   const deleting = useAppStore((state) => state.deleting);
+  const renaming = useAppStore((state) => state.renaming);
   const projects = useAppStore((state) => state.projects);
   const selected = useAppStore((state) =>
     state.projects.find((project) => project.id === state.selectedProjectId),
   );
   const [name, setName] = useState('');
   const [confirming, setConfirming] = useState<Confirming | null>(null);
+  // The rename dialog: which project, and the name being typed.
+  const [rename, setRename] = useState<{ id: string; name: string; draft: string } | null>(null);
 
   useEffect(() => {
     void useAppStore.getState().fetchProjects();
@@ -144,7 +160,7 @@ export default function ProjectBoardSection() {
 
   const trimmed = name.trim();
   const loading = status === 'idle' || status === 'loading';
-  const busy = archiving || deleting;
+  const busy = archiving || deleting || renaming;
   const canCreate = trimmed.length > 0 && !creating && !loading && !busy;
   // Only an owner archives, reopens or deletes a project (the server checks too).
   const owner = selected?.role === 'owner';
@@ -159,6 +175,13 @@ export default function ProjectBoardSection() {
         : selected.archived
           ? 'Reopen project'
           : 'Archive project';
+  const renameLabel = !selected
+    ? 'Select a project first'
+    : !owner
+      ? notOwner
+      : renaming
+        ? 'Saving…'
+        : 'Rename project';
   const deleteLabel = !selected
     ? 'Select a project first'
     : !owner
@@ -183,6 +206,14 @@ export default function ProjectBoardSection() {
     await run(confirming.id);
     // Success or failure, the result is shown as a toast; the dialog has done its job.
     setConfirming(null);
+  };
+
+  const renamed = rename?.draft.trim() ?? '';
+  const canRename = rename !== null && renamed.length > 0 && renamed !== rename.name && !renaming;
+  const saveRename = async () => {
+    if (!rename || !canRename) return;
+    // Closed when it worked; on a failure (name taken...) it stays open to try another name.
+    if (await useAppStore.getState().renameProject(rename.id, renamed)) setRename(null);
   };
 
   const submit = async () => {
@@ -245,21 +276,85 @@ export default function ProjectBoardSection() {
           <button type="submit" disabled={!canCreate} className="btn btn-primary">
             {creating ? 'Creating…' : 'Create Project'}
           </button>
-          <Tooltip content={archiveLabel}>
-            <span className="inline-flex justify-self-start">
-              <button
-                type="button"
-                disabled={!canChange}
-                aria-label={archiveLabel}
-                className="btn btn-secondary btn-sm btn-icon"
-                onClick={() => selected && ask(selected.archived ? 'reopen' : 'archive')}
-              >
-                {selected?.archived ? <ReopenIcon /> : <ArchiveIcon />}
-              </button>
-            </span>
-          </Tooltip>
+          <span className="inline-flex gap-2 justify-self-start">
+            <Tooltip content={archiveLabel}>
+              <span className="inline-flex">
+                <button
+                  type="button"
+                  disabled={!canChange}
+                  aria-label={archiveLabel}
+                  className="btn btn-secondary btn-sm btn-icon"
+                  onClick={() => selected && ask(selected.archived ? 'reopen' : 'archive')}
+                >
+                  {selected?.archived ? <ReopenIcon /> : <ArchiveIcon />}
+                </button>
+              </span>
+            </Tooltip>
+            <Tooltip content={renameLabel}>
+              <span className="inline-flex">
+                <button
+                  type="button"
+                  disabled={!canChange}
+                  aria-label={renameLabel}
+                  className="btn btn-secondary btn-sm btn-icon"
+                  onClick={() =>
+                    selected &&
+                    setRename({ id: selected.id, name: selected.name, draft: selected.name })
+                  }
+                >
+                  <EditIcon />
+                </button>
+              </span>
+            </Tooltip>
+          </span>
         </div>
       </form>
+
+      <Modal
+        open={rename !== null}
+        // Don't let Esc or a click outside close it while it saves.
+        onOpenChange={(open) => !open && !renaming && setRename(null)}
+        size="sm"
+        title="Rename project"
+        footer={
+          <>
+            <Modal.Close asChild>
+              <button type="button" className="btn btn-secondary" disabled={renaming}>
+                Cancel
+              </button>
+            </Modal.Close>
+            <button
+              type="submit"
+              form="rename-project-form"
+              className="btn btn-primary"
+              disabled={!canRename}
+            >
+              {renaming ? 'Saving…' : 'Rename'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id="rename-project-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveRename();
+          }}
+        >
+          <Input
+            aria-label="New project name"
+            value={rename?.draft ?? ''}
+            maxLength={255}
+            autoComplete="off"
+            autoFocus
+            disabled={renaming}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) =>
+              setRename((current) => current && { ...current, draft: event.target.value })
+            }
+          />
+        </form>
+      </Modal>
 
       <Modal
         open={confirming !== null}
