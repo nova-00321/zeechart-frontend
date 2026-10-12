@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand';
 import { savesInFlight, savesStarted } from '../../api/client';
 import { currentSession } from '../../api/session';
-import { ApiError } from '../../api/errors';
+import { ApiError, ConflictError } from '../../api/errors';
 import * as projectsApi from '../../api/projects';
 import type { Project } from '../../api/types';
 import { toast } from '../../store/toast-store';
@@ -17,6 +17,7 @@ export interface ProjectSlice {
   status: LoadStatus;
   creating: boolean;
   archiving: boolean;
+  renaming: boolean;
   deleting: boolean;
   fetchProjects: () => Promise<void>;
   /**
@@ -32,6 +33,8 @@ export interface ProjectSlice {
   loadProjectsNow: () => Promise<boolean>;
   createProject: (name: string) => Promise<boolean>;
   selectProject: (id: string | null) => void;
+  /** Give a project a new name (owners). Resolves true on success; a failure is a toast. */
+  renameProject: (id: string, name: string) => Promise<boolean>;
   archiveProject: (id: string) => Promise<boolean>;
   reopenProject: (id: string) => Promise<boolean>;
   /** Permanently delete a project. Resolves true on success. */
@@ -107,6 +110,7 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
     status: 'idle',
     creating: false,
     archiving: false,
+    renaming: false,
     deleting: false,
 
     fetchProjects: async () => {
@@ -164,6 +168,29 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
     },
 
     selectProject: (id) => set({ selectedProjectId: id }),
+
+    renameProject: async (id, name) => {
+      if (get().renaming) return false;
+      set({ renaming: true });
+      try {
+        const updated = await projectsApi.renameProject(id, name);
+        set((state) => ({
+          projects: state.projects.map((project) => (project.id === id ? updated : project)),
+          renaming: false,
+        }));
+        toast.success('Project renamed', { description: `It is now “${updated.name}”.` });
+        return true;
+      } catch (error) {
+        set({ renaming: false });
+        // Someone else changed it meanwhile: the conflict dialog says so (Keep theirs / Use mine).
+        if (!(error instanceof ConflictError)) {
+          toast.error("Couldn't rename the project", {
+            description: messageOf(error, 'Something went wrong. Try again.'),
+          });
+        }
+        return false;
+      }
+    },
 
     archiveProject: (id) => changeArchived(id, 'archive'),
     reopenProject: (id) => changeArchived(id, 'reopen'),

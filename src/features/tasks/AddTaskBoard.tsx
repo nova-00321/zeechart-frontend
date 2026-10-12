@@ -32,7 +32,10 @@ export default function AddTaskBoard() {
   const hasDates = Boolean(range?.from && range.to);
   // A viewer can't add tasks: the form stays, disabled, saying why.
   const viewer = selected?.role === 'viewer';
-  const canAdd = Boolean(selected) && !viewer && trimmed.length > 0 && hasDates && !creating;
+  // Nor anyone while the project is archived (read-only until an owner reopens it).
+  const archived = selected?.archived === true;
+  const readOnly = viewer || archived;
+  const canAdd = Boolean(selected) && !readOnly && trimmed.length > 0 && hasDates && !creating;
 
   const submit = async () => {
     if (!canAdd || !selected || !range?.from || !range.to) return;
@@ -66,8 +69,10 @@ export default function AddTaskBoard() {
         <h2 id="add-task-heading" className="text-lead text-ink">
           Add task
         </h2>
-        {viewer && (
-          <span className="mr-auto text-caption text-ink-muted">You can view, not edit</span>
+        {readOnly && (
+          <span className="mr-auto text-caption text-ink-muted">
+            {archived ? 'Archived: read-only' : 'You can view, not edit'}
+          </span>
         )}
         <button
           type="submit"
@@ -75,9 +80,11 @@ export default function AddTaskBoard() {
           title={
             !selected
               ? 'Select a project first'
-              : viewer
-                ? 'You can view this project, not change it'
-                : undefined
+              : archived
+                ? 'This project is archived. Reopen it to add tasks'
+                : viewer
+                  ? 'You can view this project, not change it'
+                  : undefined
           }
           className="btn btn-primary btn-sm"
         >
@@ -89,7 +96,7 @@ export default function AddTaskBoard() {
 
       {/* Disabling the fieldset disables every control inside it while no project is selected, or it is only yours to view. */}
       <fieldset
-        disabled={!selected || viewer}
+        disabled={!selected || readOnly}
         className="m-0 grid min-w-0 gap-x-3 gap-y-2 border-0 p-0 @xs:grid-cols-2"
       >
         <Input

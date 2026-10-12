@@ -5,7 +5,7 @@ import type { UndoState } from '../../api/types';
 import * as undoApi from '../../api/undo';
 import { RedoIcon, UndoIcon } from '../../components/icons/icons';
 import Tooltip from '../../components/ui/Tooltip';
-import { useAppStore } from '../../store/app-store';
+import { editLocked, projectArchived, useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 import { onProjectChanged } from '../live-sync';
 
@@ -27,7 +27,8 @@ export default function UndoRedo() {
   const project = useAppStore((state) =>
     state.projects.find((candidate) => candidate.id === state.selectedProjectId),
   );
-  const locked = useAppStore((state) => state.chartLocked);
+  const archived = useAppStore(projectArchived);
+  const locked = useAppStore((state) => state.chartLocked) || archived;
   const [loaded, setLoaded] = useState<{ projectId: string; state: UndoState } | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -68,7 +69,7 @@ export default function UndoRedo() {
 
   const run = useCallback(
     async (direction: 'undo' | 'redo') => {
-      if (!projectId || !editor || busyRef.current || useAppStore.getState().chartLocked) return;
+      if (!projectId || !editor || busyRef.current || editLocked(useAppStore.getState())) return;
       busyRef.current = true;
       setBusy(true);
       try {
@@ -141,11 +142,13 @@ export default function UndoRedo() {
   const button = (direction: 'undo' | 'redo') => {
     const next = state?.[direction] ?? null;
     const label = direction === 'undo' ? 'Undo' : 'Redo';
-    const tip = locked
-      ? `${label} (the chart is locked)`
-      : next
-        ? `${label}: ${next.summary} (${KEYS[direction]})`
-        : `Nothing to ${direction} (${KEYS[direction]})`;
+    const tip = archived
+      ? `${label} (the project is archived)`
+      : locked
+        ? `${label} (the chart is locked)`
+        : next
+          ? `${label}: ${next.summary} (${KEYS[direction]})`
+          : `Nothing to ${direction} (${KEYS[direction]})`;
     return (
       <Tooltip content={tip}>
         {/* The tooltip needs an element that takes the pointer even when the button is disabled. */}
