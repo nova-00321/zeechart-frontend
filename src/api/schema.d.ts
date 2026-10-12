@@ -229,6 +229,102 @@ export interface paths {
     patch: operations['Members_changeRole'];
     trace?: never;
   };
+  '/projects/{id}/invitations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The project's pending invitations, oldest first. */
+    get: operations['ProjectInvitations_list'];
+    put?: never;
+    /**
+     * Invite someone by email: added as a member at once when they have an account (`added`),
+     *     otherwise kept as an invitation until they sign up with it (`invited`). 409 when they are
+     *     already a member, or already invited.
+     */
+    post: operations['ProjectInvitations_invite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/invitations/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Cancel a pending invitation (owners). */
+    delete: operations['Invitations_cancel'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/invitations/{id}/link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * A new secret link for a pending invitation, for another INVITE_DAYS days (owners). The old link
+     *     stops working. Only the new link's secret is answered, this once.
+     */
+    post: operations['Invitations_renewLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/invites/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * What a link is for (the project's name, who invited, the role): 404 when unknown or expired.
+     *     A POST with the secret in the body, so it stays out of URLs (logs, history).
+     */
+    post: operations['InviteLinks_preview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/invites/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Join with a link, signed in: a member with its role; the link is used up. */
+    post: operations['InviteLinks_accept'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/tasks': {
     parameters: {
       query?: never;
@@ -733,6 +829,55 @@ export interface components {
     };
     ChangeRoleDto: {
       role: components['schemas']['MemberRole'];
+    };
+    InvitationDto: {
+      role: components['schemas']['MemberRole'];
+      id: string;
+      projectId: string;
+      email: string;
+      /** @description Who invited them, and their name (null once that account is deleted). */
+      invitedById: string | null;
+      invitedByName: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /**
+       * Format: date-time
+       * @description Its link works until then.
+       */
+      expiresAt: string;
+    };
+    InviteResultDto: {
+      /** @enum {string} */
+      status: 'added' | 'invited';
+      /** @description The new member (when `added`). */
+      member: components['schemas']['MemberDto'] | null;
+      /** @description The new invitation (when `invited`). */
+      invitation: components['schemas']['InvitationDto'] | null;
+      /**
+       * @description The secret of its link (when `invited`): shown this once, never stored. The app's link is
+       *     /invite/<token>.
+       */
+      token: string | null;
+    };
+    InviteLinkDto: {
+      token: string;
+      invitation: components['schemas']['InvitationDto'];
+    };
+    AcceptInviteDto: {
+      token: string;
+    };
+    InvitePreviewDto: {
+      role: components['schemas']['MemberRole'];
+      projectName: string;
+      /** @description Who invited them (null once that account is deleted). */
+      invitedByName: string | null;
+      /** Format: date-time */
+      expiresAt: string;
+    };
+    AcceptedInviteDto: {
+      projectId: string;
+      /** @description They were in it already: nothing changed, and the link was left for the person it is for. */
+      alreadyMember: boolean;
     };
     TaskDto: {
       name: string;
@@ -1387,6 +1532,138 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MemberDto'];
+        };
+      };
+    };
+  };
+  ProjectInvitations_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvitationDto'][];
+        };
+      };
+    };
+  };
+  ProjectInvitations_invite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddMemberDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InviteResultDto'];
+        };
+      };
+    };
+  };
+  Invitations_cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  Invitations_renewLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InviteLinkDto'];
+        };
+      };
+    };
+  };
+  InviteLinks_preview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AcceptInviteDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvitePreviewDto'];
+        };
+      };
+    };
+  };
+  InviteLinks_accept: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AcceptInviteDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AcceptedInviteDto'];
         };
       };
     };

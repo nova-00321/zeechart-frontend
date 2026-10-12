@@ -9,6 +9,12 @@ export type Project = Schemas['MyProjectDto'];
 export type MemberRole = Schemas['MemberRole'];
 export type Member = Schemas['MemberDto'];
 export type AddMemberDto = Schemas['AddMemberDto'];
+// Someone invited by email who has no account yet: they join with the invitation's secret link (#30).
+export type Invitation = Schemas['InvitationDto'];
+export type InviteResult = Schemas['InviteResultDto'];
+export type InviteLink = Schemas['InviteLinkDto'];
+export type InvitePreview = Schemas['InvitePreviewDto'];
+export type AcceptedInvite = Schemas['AcceptedInviteDto'];
 // Versions of a whole project (backend #19): saved by themselves as it changes, or by hand.
 export type VersionSummary = Schemas['VersionSummaryDto'];
 export type Version = Schemas['VersionDto'];

@@ -1,8 +1,10 @@
 import type { StateCreator } from 'zustand';
 import { ApiError } from '../../api/errors';
 import * as membersApi from '../../api/members';
-import type { Member, MemberRole } from '../../api/types';
+import { currentSession } from '../../api/session';
+import type { Invitation, Member, MemberRole } from '../../api/types';
 import { toast } from '../../store/toast-store';
+import { copyLink, inviteUrl } from './invite-link';
 import type { AuthSlice } from '../auth/auth-store';
 import type { ProjectSlice } from '../projects/project-slice';
 
@@ -10,11 +12,13 @@ export interface MemberSlice {
   /** The members of `membersOf` (the project they were loaded for), in the order they joined. */
   members: Member[];
   membersOf: string | null;
-  /** Ids of members whose role is being saved. */
+  /** Its pending invitations (people with no account yet), oldest first. */
+  invitations: Invitation[];
+  /** Ids of members (or invitations) being saved or removed. */
   savingRoles: string[];
   /**
-   * Load the members of a project, quietly (no loading state): when its panel opens, and when the
-   * live connection says they changed. Resolves false when it failed or the answer is stale.
+   * Load the members of a project and its invitations, quietly (no loading state): when its panel
+   * opens, and when the live connection says they changed. Resolves false when it failed.
    */
   fetchMembers: (projectId: string) => Promise<boolean>;
   /** Give a member another role (owners only). Resolves true on success. */
@@ -24,7 +28,14 @@ export interface MemberSlice {
    * drops the project from your list. Resolves true on success.
    */
   removeMember: (member: Member) => Promise<boolean>;
-  /** Take a member off the list now (the live connection says they left or were removed). */
+  /** Cancel a pending invitation (owners). Resolves true on success. */
+  cancelInvitation: (invitation: Invitation) => Promise<boolean>;
+  /** A new link for a pending invitation (owners), copied; the old one stops working. */
+  renewInviteLink: (invitation: Invitation) => Promise<boolean>;
+  /**
+   * Take a member, or an invitation, off the list now (the live connection says they left, were
+   * removed, or the invitation was cancelled).
+   */
   forgetMember: (id: string) => void;
 }
 
@@ -39,12 +50,26 @@ export const createMemberSlice: StateCreator<
 > = (set, get) => ({
   members: [],
   membersOf: null,
+  invitations: [],
   savingRoles: [],
 
   fetchMembers: async (projectId) => {
+    const asked = currentSession();
     try {
-      const members = await membersApi.listMembers(projectId);
-      set({ members, membersOf: projectId });
+      // The invitations are a bonus: if only they fail, the members still show (with the ones
+      // known before, for this project).
+      const [members, invitations] = await Promise.all([
+        membersApi.listMembers(projectId),
+        membersApi.listInvitations(projectId).catch((error: unknown) => {
+          if (!(error instanceof ApiError)) console.error(error);
+          return get().membersOf === projectId ? get().invitations : [];
+        }),
+      ]);
+      // Signed out meanwhile, or another project is on screen now (its own answer counts):
+      // dropped, so a late answer can't take the panel back to this project.
+      if (currentSession() !== asked) return true;
+      if (projectId !== get().selectedProjectId) return true;
+      set({ members, invitations, membersOf: projectId });
       return true;
     } catch (error) {
       if (!(error instanceof ApiError)) console.error(error);
@@ -74,10 +99,58 @@ export const createMemberSlice: StateCreator<
 
   forgetMember: (id) =>
     set((state) =>
-      state.members.some((member) => member.id === id)
-        ? { members: state.members.filter((member) => member.id !== id) }
+      state.members.some((member) => member.id === id) ||
+      state.invitations.some((invitation) => invitation.id === id)
+        ? {
+            members: state.members.filter((member) => member.id !== id),
+            invitations: state.invitations.filter((invitation) => invitation.id !== id),
+          }
         : state,
     ),
+
+  renewInviteLink: async (invitation) => {
+    if (get().savingRoles.includes(invitation.id)) return false;
+    set((state) => ({ savingRoles: [...state.savingRoles, invitation.id] }));
+    try {
+      const { token, invitation: renewed } = await membersApi.renewInviteLink(invitation.id);
+      set((state) => ({
+        invitations: state.invitations.map((item) => (item.id === renewed.id ? renewed : item)),
+      }));
+      await copyLink(inviteUrl(token), `New invite link for ${invitation.email} copied`);
+      return true;
+    } catch (error) {
+      toast.error("Couldn't make a new link", {
+        description: error instanceof ApiError ? error.message : 'Something went wrong. Try again.',
+      });
+      if (!(error instanceof ApiError)) console.error(error);
+      return false;
+    } finally {
+      set((state) => ({
+        savingRoles: state.savingRoles.filter((saving) => saving !== invitation.id),
+      }));
+    }
+  },
+
+  cancelInvitation: async (invitation) => {
+    if (get().savingRoles.includes(invitation.id)) return false;
+    set((state) => ({ savingRoles: [...state.savingRoles, invitation.id] }));
+    try {
+      await membersApi.cancelInvitation(invitation.id);
+      get().forgetMember(invitation.id);
+      toast.success('Invitation cancelled', { description: invitation.email });
+      return true;
+    } catch (error) {
+      toast.error("Couldn't cancel the invitation", {
+        description: error instanceof ApiError ? error.message : 'Something went wrong. Try again.',
+      });
+      if (!(error instanceof ApiError)) console.error(error);
+      return false;
+    } finally {
+      set((state) => ({
+        savingRoles: state.savingRoles.filter((saving) => saving !== invitation.id),
+      }));
+    }
+  },
 
   removeMember: async (member) => {
     if (get().savingRoles.includes(member.id)) return false;
@@ -88,7 +161,7 @@ export const createMemberSlice: StateCreator<
       if (leaving) leftHere.add(member.projectId);
       await membersApi.removeMember(member.id);
       if (leaving) {
-        await get().refreshProjects();
+        await get().loadProjectsNow();
         toast.success('You left the project', {
           description: project ? `“${project.name}” is no longer in your list.` : undefined,
         });

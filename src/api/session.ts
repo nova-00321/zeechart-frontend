@@ -17,11 +17,20 @@ try {
 
 export const getToken = () => token;
 
+// Counts sign-ins and sign-outs: a load that began under another session (another account, or
+// none) drops its answer instead of showing it to whoever is signed in now.
+let session = 0;
+export const currentSession = () => session;
+
 export function setToken(next: string | null) {
+  const was = token;
+  if (next !== token) session++;
   token = next;
   try {
     if (next) localStorage.setItem(STORAGE_KEY, next);
-    else localStorage.removeItem(STORAGE_KEY);
+    // Only this tab's own: another tab may have signed in since (the storage is shared), and its
+    // sign-in is not this tab's to end.
+    else if (localStorage.getItem(STORAGE_KEY) === was) localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Not remembered; it still applies until the page is reloaded.
   }

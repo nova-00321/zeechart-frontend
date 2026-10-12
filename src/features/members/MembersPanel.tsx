@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import type { Member, MemberRole } from '../../api/types';
-import { CloseIcon, UserPlusIcon, UsersIcon } from '../../components/icons/icons';
+import type { Invitation, Member, MemberRole } from '../../api/types';
+import { CloseIcon, LinkIcon, UserPlusIcon, UsersIcon } from '../../components/icons/icons';
 import Popover from '../../components/ui/Popover';
 import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
+import { expiresOn } from './invite-link';
 import InviteModal from './InviteModal';
 
 // Who is in the project on screen, beside the toolbar's "Here" chips: everyone invited, whether
 // they have it open now, and their roles. An owner gets a switch for each one's role (Editor: may
 // change tasks, links and events; Viewer: may only look) and can remove people; anyone can leave.
-// The list loads when the panel opens and follows changes live (see live-sync).
+// Below them, the people invited by email who have no account yet ("Pending"): they join with the
+// invitation's secret link; owners can copy a new one, or cancel.
+// The lists load when the panel opens and follow changes live (see live-sync).
 
 const ROLES: { value: Exclude<MemberRole, 'owner'>; label: string; hint: string }[] = [
   { value: 'editor', label: 'Editor', hint: 'Can change tasks, links and events' },
@@ -96,12 +99,114 @@ function RemoveButton({ member, mine }: { member: Member; mine: boolean }) {
   );
 }
 
+/** Cancel a pending invitation (owners): asks once more before it does. */
+function CancelInvitationButton({ invitation }: { invitation: Invitation }) {
+  const saving = useAppStore((state) => state.savingRoles.includes(invitation.id));
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span
+        role="group"
+        aria-label={`Cancel the invitation of ${invitation.email}?`}
+        className="flex"
+      >
+        <button
+          type="button"
+          className="btn btn-sm btn-danger"
+          disabled={saving}
+          onClick={() =>
+            void useAppStore
+              .getState()
+              .cancelInvitation(invitation)
+              .then(() => setAsking(false))
+          }
+        >
+          Cancel invite
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm btn-ghost"
+          disabled={saving}
+          onClick={() => setAsking(false)}
+        >
+          Keep
+        </button>
+      </span>
+    );
+  }
+  return (
+    <Tooltip content="Cancel the invitation">
+      <button
+        type="button"
+        aria-label={`Cancel the invitation of ${invitation.email}`}
+        className="btn shrink-0 text-ink-muted btn-sm btn-ghost btn-icon hover:text-danger"
+        disabled={saving}
+        onClick={() => setAsking(true)}
+      >
+        <CloseIcon />
+      </button>
+    </Tooltip>
+  );
+}
+
+const invitedOn = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+/** Who is still to sign up: an email, its role, who invited them and when. */
+/** A new link for a pending invitation (owners): copied at once; the old link stops working. */
+function NewLinkButton({ invitation }: { invitation: Invitation }) {
+  const saving = useAppStore((state) => state.savingRoles.includes(invitation.id));
+  return (
+    <Tooltip content="Copy a new link (the old one stops working)">
+      <button
+        type="button"
+        aria-label={`New invite link for ${invitation.email}`}
+        className="btn shrink-0 text-ink-muted btn-sm btn-ghost btn-icon hover:text-ink"
+        disabled={saving}
+        onClick={() => void useAppStore.getState().renewInviteLink(invitation)}
+      >
+        <LinkIcon />
+      </button>
+    </Tooltip>
+  );
+}
+
+function InvitationRow({ invitation, owner }: { invitation: Invitation; owner: boolean }) {
+  const by = invitation.invitedByName ? `Invited by ${invitation.invitedByName}` : 'Invited';
+  // When the row was first shown: an hour more or less on screen doesn't matter here.
+  const [now] = useState(() => Date.now());
+  const expired = new Date(invitation.expiresAt).getTime() <= now;
+  return (
+    <li className="flex items-center gap-2.5 rounded-md px-1 py-1.5 hover:bg-hover">
+      {/* No account yet: an empty ring instead of the here / away dot. */}
+      <span aria-hidden className="size-2 shrink-0 rounded-full border border-line-strong" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body font-medium text-ink">{invitation.email}</span>
+        <span className="truncate text-caption text-ink-muted">
+          {by} · {invitedOn.format(new Date(invitation.createdAt))} ·{' '}
+          {expired ? 'link expired' : `link until ${expiresOn(invitation.expiresAt)}`}
+        </span>
+      </span>
+      <span className="badge shrink-0 badge-sm badge-neutral">
+        {invitation.role === 'owner' ? 'Owner' : invitation.role === 'editor' ? 'Editor' : 'Viewer'}
+      </span>
+      <Tooltip content="Joins with the invite link (signed up or in)">
+        <span className="badge shrink-0 badge-sm badge-warning">Pending</span>
+      </Tooltip>
+      {owner && <NewLinkButton invitation={invitation} />}
+      {owner && <CancelInvitationButton invitation={invitation} />}
+    </li>
+  );
+}
+
 export default function MembersPanel() {
   const project = useAppStore((state) =>
     state.projects.find((candidate) => candidate.id === state.selectedProjectId),
   );
   const members = useAppStore((state) =>
     state.membersOf === state.selectedProjectId ? state.members : null,
+  );
+  const invitations = useAppStore((state) =>
+    state.membersOf === state.selectedProjectId ? state.invitations : null,
   );
   const online = useAppStore((state) => state.liveMembers);
   const me = useAppStore((state) => state.user?.id);
@@ -204,7 +309,20 @@ export default function MembersPanel() {
               ))}
             </ul>
           )}
-          {owner && members?.length === 1 && (
+          {invitations && invitations.length > 0 && (
+            <>
+              <span className="menu-label px-0 pt-1">Invited · waiting to sign up</span>
+              <ul
+                className="flex max-h-48 flex-col gap-1 overflow-y-auto"
+                aria-label="Invited, not signed up yet"
+              >
+                {invitations.map((invitation) => (
+                  <InvitationRow key={invitation.id} invitation={invitation} owner={owner} />
+                ))}
+              </ul>
+            </>
+          )}
+          {owner && members?.length === 1 && invitations?.length === 0 && (
             <p className="text-caption text-ink-muted">
               Only you so far. Invite someone to work on it together.
             </p>

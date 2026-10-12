@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/errors';
 import * as membersApi from '../../api/members';
 import type { Project } from '../../api/types';
@@ -6,6 +6,8 @@ import Modal from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
+import { copyLink, inviteUrl } from './invite-link';
+import { InviteLinkBox } from './InviteLinkBox';
 
 // Enough to catch typos ("name@", "name.example.com"); the server has the final say.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -25,8 +27,9 @@ interface InviteModalProps {
 }
 
 /**
- * Invite someone to a project by the email they signed up with. They join at once as an editor
- * and see it in their notifications. Someone without an account, or already in, is refused with
+ * Invite someone to a project by email. Someone with an account joins at once as an editor and
+ * sees it in their notifications. For someone without one, the dialog shows a secret link to pass
+ * on: they sign up (or in) and join with it. Someone already in or already invited is refused with
  * the server's reason, and the dialog stays open to fix the email.
  */
 export default function InviteModal({ project, open, onOpenChange }: InviteModalProps) {
@@ -60,7 +63,18 @@ function InviteForm({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  // Invited someone with no account: their link, to copy (shown this once).
+  const [made, setMade] = useState<{ email: string; url: string; expiresAt: string } | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  // Closed while the invite was on its way: its link must not be lost (it is shown only once).
+  const open = useRef(true);
+  useEffect(() => {
+    // Set again when mounted (React's development mode mounts twice).
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const error = emailError(email);
 
   const submit = async (event: FormEvent) => {
@@ -71,16 +85,36 @@ function InviteForm({
     if (error) return emailRef.current?.focus();
     setBusy(true);
     try {
-      const member = await membersApi.addMember(project.id, {
+      const result = await membersApi.inviteMember(project.id, {
         email: email.trim(),
         role: 'editor',
       });
-      toast.success('Invitation sent', {
-        description: `${member.name} can now edit “${project.name}”.`,
-      });
+      if (result.member) {
+        toast.success('Invitation sent', {
+          description: `${result.member.name} can now edit “${project.name}”.`,
+        });
+      }
       // This tab isn't told of its own change (live-sync): load the list here if it is shown.
       const { membersOf, fetchMembers } = useAppStore.getState();
       if (membersOf === project.id) void fetchMembers(project.id);
+      if (result.invitation && result.token) {
+        // No account yet: nothing is sent to them. The dialog shows the link to pass on; closed
+        // meanwhile, the link is copied (or shown until closed) instead.
+        if (!open.current) {
+          void copyLink(
+            inviteUrl(result.token),
+            `Invite link for ${result.invitation.email} copied`,
+          );
+          return;
+        }
+        setBusy(false);
+        setMade({
+          email: result.invitation.email,
+          url: inviteUrl(result.token),
+          expiresAt: result.invitation.expiresAt,
+        });
+        return;
+      }
       onDone();
     } catch (failure) {
       setBusy(false);
@@ -89,6 +123,34 @@ function InviteForm({
       emailRef.current?.select();
     }
   };
+
+  if (made) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-body text-ink">
+          <span className="font-medium">{made.email}</span> has no account yet. Send them this link:
+          they sign up (or in) and join “{project.name}”.
+        </p>
+        <InviteLinkBox url={made.url} expiresAt={made.expiresAt} />
+        <div className="dialog-footer">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setMade(null);
+              setEmail('');
+              setTried(false);
+            }}
+          >
+            Invite another
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onDone}>
+            Done
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">

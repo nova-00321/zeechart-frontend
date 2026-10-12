@@ -47,6 +47,7 @@ import {
   LINK_WIDTH,
   linkLags,
   onChartDraw,
+  taskAtPoint,
   updateBadgeHover,
 } from './chart-konva';
 import { useChartColors, withAlpha } from './chart-colors';
@@ -573,6 +574,50 @@ export default function ChartBoard({
     },
     [clearLinks],
   );
+  // A double tap on a bar opens the editor too (on a phone the chart answers no taps, and the task
+  // lists are hidden: this is the way to edit, rename or delete a task there).
+  const lastTap = useRef({ at: 0, x: 0, y: 0 });
+  // Where and when the finger went down: only a short touch that stayed put is a tap (not the end
+  // of a drag of a bar, or of a pan).
+  const touchStart = useRef({ at: 0, x: 0, y: 0, fingers: 0 });
+  const noteTouch = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    if (touch) {
+      touchStart.current = {
+        at: event.timeStamp,
+        x: touch.clientX,
+        y: touch.clientY,
+        fingers: event.touches.length,
+      };
+    }
+  }, []);
+  const doubleTap = useCallback(
+    (event: React.TouchEvent<HTMLDivElement>) => {
+      const touch = event.changedTouches[0];
+      if (!touch || event.touches.length > 0) return;
+      const start = touchStart.current;
+      const tapped =
+        start.fingers === 1 &&
+        event.timeStamp - start.at < 300 &&
+        Math.hypot(touch.clientX - start.x, touch.clientY - start.y) < 10;
+      if (!tapped) {
+        lastTap.current.at = 0;
+        return;
+      }
+      const before = lastTap.current;
+      lastTap.current = { at: event.timeStamp, x: touch.clientX, y: touch.clientY };
+      const twice =
+        event.timeStamp - before.at < 350 &&
+        Math.hypot(touch.clientX - before.x, touch.clientY - before.y) < 24;
+      if (!twice || isLocked()) return;
+      const id = taskAtPoint(event.currentTarget, touch.clientX, touch.clientY);
+      if (!id || !useAppStore.getState().tasks.some((task) => task.id === id)) return;
+      lastTap.current.at = 0;
+      event.preventDefault();
+      setEditingId(id);
+    },
+    [setEditingId],
+  );
   // Double-click opens the editor.
   const openEditor = useCallback(
     (event: MouseEvent, item: ChartItem) => {
@@ -633,18 +678,23 @@ export default function ChartBoard({
   };
   const deleteFromMenu = (id: string) => {
     const ids = targetsOf(id);
-    // A group takes a confirmation (its tasks are kept, but the group is gone); a task does not.
+    // A group takes a confirmation (its tasks are kept, but the group is gone), and so do several
+    // tasks at once (all the checked ones, not only the one right-clicked); one task does not.
     const holdsTasks = useAppStore
       .getState()
       .tasks.some((task) => task.parentId !== null && ids.includes(task.parentId));
-    if (holdsTasks) {
+    if (holdsTasks || ids.length > 1) {
       setPendingDelete(ids);
       return;
     }
     void useAppStore
       .getState()
       .deleteTasks(ids)
-      .then(() => forgetChecked(ids));
+      .then(() => {
+        // Only the ones that are gone: one that could not be deleted stays checked.
+        const left = new Set(useAppStore.getState().tasks.map((task) => task.id));
+        forgetChecked(ids.filter((item) => !left.has(item)));
+      });
   };
   const NEW_NAMES = { task: 'New task', milestone: 'New milestone', group: 'New group' } as const;
   // A new task starts on the day that was right-clicked and lasts a week; a milestone is that day.
@@ -903,16 +953,21 @@ export default function ChartBoard({
     chartHover.set(null);
     setLinkControl({ id: link.id, x: event.clientX, y: event.clientY });
   }, []);
-  // Locking closes what edits: a link's control and a right-click menu left open.
+  // Locking closes what edits: a link's control, a right-click menu, and the dialogs (made a viewer
+  // by an owner while one was open: its Save would only be refused).
   useEffect(
     () =>
       useAppStore.subscribe((state, previous) => {
         if (editLocked(state) && !editLocked(previous)) {
           setLinkControl(null);
           setMenu(null);
+          setEditingId(null);
+          setEventDialog(null);
+          setPendingDelete(null);
+          setGrouping(null);
         }
       }),
-    [],
+    [setEditingId],
   );
   // The chart refuses some links itself (a loop, a duplicate, a link to the same task) before the
   // server is asked; say so in the same place as a server refusal.
@@ -1284,7 +1339,11 @@ export default function ChartBoard({
         data-rows={half ? 'half' : 'full'}
         // The divider with the list's collapse arrow has nothing to divide on a phone.
         className="relative min-h-72 flex-1 touch-none max-md:[&_.x-gantt-middle-resize-line]:hidden"
-        onTouchStartCapture={startTouchPan}
+        onTouchStartCapture={(event) => {
+          noteTouch(event);
+          startTouchPan(event);
+        }}
+        onTouchEnd={doubleTap}
         onMouseDownCapture={rememberPress}
         onMouseMoveCapture={holdBadgePriority}
         onClickCapture={(event) => clickBadge(event, 'click')}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onSaveDone, savesInFlight } from '../../api/client';
+import { onSaveDone, savesDone } from '../../api/client';
 import { ApiError } from '../../api/errors';
 import type { UndoState } from '../../api/types';
 import * as undoApi from '../../api/undo';
@@ -22,17 +22,6 @@ const KEYS = { undo: isMac ? '⌘Z' : 'Ctrl+Z', redo: isMac ? '⇧⌘Z' : 'Ctrl+
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-
-/** Resolves when this tab has no save out (an undo must come after the change it undoes). */
-const savesDone = () =>
-  new Promise<void>((resolve) => {
-    if (!savesInFlight()) return resolve();
-    const stop = onSaveDone(() => {
-      if (savesInFlight()) return;
-      stop();
-      resolve();
-    });
-  });
 
 export default function UndoRedo() {
   const project = useAppStore((state) =>
@@ -84,6 +73,8 @@ export default function UndoRedo() {
       setBusy(true);
       try {
         await savesDone();
+        // Another project was opened while this waited: not this one's to undo.
+        if (useAppStore.getState().selectedProjectId !== projectId) return;
         // Done quietly (the board shows it); only a refusal is said.
         await undoApi.step(projectId, direction);
         // This tab isn't told of its own change: load what it changed here.
@@ -109,8 +100,14 @@ export default function UndoRedo() {
   // The keys, anywhere on the board but in a text field or an open dialog or menu.
   useEffect(() => {
     if (!editor) return;
+    // A button held down: a drag is under way, and an undo now would change the rows under it.
+    let held = 0;
+    const press = () => held++;
+    const letGo = () => (held = 0);
+    // A context menu can open on the press (a Mac), and a hidden tab gets no release.
+    const onHidden = () => document.visibilityState === 'hidden' && letGo();
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || typing(event.target)) return;
+      if (event.defaultPrevented || event.altKey || typing(event.target) || held > 0) return;
       // Not while a dialog or menu is open: the change would happen behind it, unseen (and a
       // dialog showing the old values would then save them back).
       if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
@@ -123,7 +120,21 @@ export default function UndoRedo() {
       void run(direction);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', letGo, true);
+    window.addEventListener('pointercancel', letGo, true);
+    window.addEventListener('blur', letGo);
+    window.addEventListener('contextmenu', letGo, true);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('contextmenu', letGo, true);
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', letGo, true);
+      window.removeEventListener('pointercancel', letGo, true);
+      window.removeEventListener('blur', letGo);
+    };
   }, [editor, run]);
 
   if (!project || !editor) return null;

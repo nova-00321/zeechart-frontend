@@ -1,10 +1,12 @@
 import { io } from 'socket.io-client';
+import * as authApi from '../../api/auth';
 import { CLIENT_ID, onSaveDone, savesInFlight } from '../../api/client';
-import { getToken } from '../../api/session';
+import { currentSession, getToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 import type { LiveMember } from '../chart/chart-view-slice';
 import { leftHere } from '../members/member-slice';
+import { deletedHere } from '../projects/project-slice';
 import { anchorAt, type CursorAnchor } from './cursor-anchors';
 import { CURSOR_AREA, liveCursors, type LiveCursor } from './live-cursors';
 import { sharingOn } from './sharing';
@@ -25,7 +27,8 @@ import { sharingOn } from './sharing';
 // it. It also hears about your own memberships in any project (invited, role changed, removed):
 // those reload the project list, which carries your role and your invitations.
 
-type Entity = 'project' | 'task' | 'dependency' | 'event' | 'member' | 'revision' | 'version';
+type Entity =
+  'project' | 'task' | 'dependency' | 'event' | 'member' | 'invitation' | 'revision' | 'version';
 interface ChangeMessage {
   projectId: string;
   entity: Entity;
@@ -48,12 +51,14 @@ const RELOADS: Record<Entity, Reload[]> = {
   project: ['projects'],
   // Your role in it, or whether it is yours at all (and the invitations); and its members list.
   member: ['projects', 'members'],
+  // Someone invited, a link renewed or taken up, an invitation cancelled: the members panel.
+  invitation: ['members'],
   // Something was restored from the history: a task, an event or the project itself.
   revision: ['tasks', 'events', 'projects'],
   // A version was saved, starred or restored (a restore changes the whole project).
   version: ['tasks', 'events', 'projects'],
 };
-const EVERYTHING: Reload[] = ['tasks', 'events', 'projects'];
+const EVERYTHING: Reload[] = ['tasks', 'events', 'projects', 'members'];
 
 /** This tab's pointer is sent at most this often (the server takes one every 30 ms at most). */
 const CURSOR_MS = 50;
@@ -70,6 +75,10 @@ type CursorMessage = Omit<LiveCursor, 'x' | 'y' | 'at'> & {
 const QUIET_MS = 150;
 /** A reload dropped as out of date (see above) is tried again after this long. */
 const RETRY_MS = 400;
+/** Reloads that keep failing (the server is down) wait longer each time, up to this. */
+const RETRY_MAX_MS = 30_000;
+/** A refused connection, or a join that didn't take, is tried again after this, then longer. */
+const RECONNECT_MS = 2_000;
 /**
  * Someone who closed the project is said to have left only if they are not back within this long:
  * a reload, or a dropped connection, is not leaving.
@@ -95,6 +104,18 @@ export function startLiveSync(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressed = false;
   let running = false;
+  // Reload rounds that failed in a row (not just out of date): each waits longer.
+  let failures = 0;
+  let rejoinTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconnects = 0;
+  let rejoins = 0;
+  // The board is gone (signed out, or another page): nothing may connect again after that.
+  let stopped = false;
+  /** Connect, unless stopped, or there is no sign-in to connect with. */
+  const connect = () => {
+    if (!stopped && getToken() && !socket.connected) socket.connect();
+  };
   // Whether changes may have been missed: after a dropped connection, or while Share was off
   // (from the start too). The next connect catches up once.
   let missed = false;
@@ -147,16 +168,35 @@ export function startLiveSync(): () => void {
         'join',
         { projectId },
         (error: Error | null, answer?: { ok: boolean; error?: string }) => {
-          // Not fatal: the board still works, it just won't hear of others' changes.
-          if (error || !answer?.ok)
+          // Another project was opened meanwhile (two joins can finish out of order): join the one
+          // on screen again, so the tab is in its room and no other.
+          if (selected() !== projectId) {
+            join(selected());
+            return;
+          }
+          if (error || !answer?.ok) {
+            // Not fatal: the board still works. Tried again in a moment (a refusal may have been a
+            // passing one), as long as the same project is on screen.
             console.warn('Live sync: could not join', projectId, error ?? answer);
+            clearTimeout(rejoinTimer);
+            rejoinTimer = setTimeout(
+              () => {
+                if (!stopped && selected() === projectId) join(projectId);
+              },
+              Math.min(RECONNECT_MS * 2 ** rejoins++, RETRY_MAX_MS),
+            );
+            return;
+          }
+          rejoins = 0;
         },
       );
   };
   const stopFollowing = useAppStore.subscribe((state, previous) => {
     if (state.selectedProjectId === previous.selectedProjectId) return;
-    // What was waiting was about the other project, and so were its members.
-    pending.clear();
+    // What was waiting about the other project's contents goes (the new one loads anyway); a
+    // change of your own memberships (projects, members) still counts.
+    pending.delete('tasks');
+    pending.delete('events');
     forgetLeaving();
     liveCursors.clear();
     useAppStore.getState().setLiveMembers([]);
@@ -164,16 +204,43 @@ export function startLiveSync(): () => void {
   });
 
   socket.on('connect', () => {
+    reconnects = 0;
+    clearTimeout(reconnectTimer);
     join(selected());
     // Back after a dropped connection, or Share switched on: catch up once on what was missed.
     if (missed) queue(EVERYTHING);
     missed = false;
   });
   // Refused (the token has expired, or is gone): the API's own 401 ends the session.
-  socket.on('connect_error', (error) => console.warn('Live sync: not connected', error.message));
-  // A dropped connection (socket.io reconnects by itself), or Share switched off.
-  socket.on('disconnect', () => {
+  // socket.io tries again by itself after a dropped connection, but not after the server refused
+  // one (`active` false): then tried here, waiting longer each time. Refused because the session
+  // ended: an API call answers 401, which signs out the usual way (see auth/session.ts).
+  socket.on('connect_error', (error) => {
+    console.warn('Live sync: not connected', error.message);
+    if (socket.active) return;
     missed = true;
+    if (/session|sign in/i.test(error.message)) void authApi.me().catch(() => undefined);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(
+      () => {
+        if (sharing()) connect();
+      },
+      Math.min(RECONNECT_MS * 2 ** reconnects++, RETRY_MAX_MS),
+    );
+  });
+  // A dropped connection (socket.io reconnects by itself), or Share switched off.
+  socket.on('disconnect', (reason) => {
+    missed = true;
+    // Closed by the server (its token ran out): socket.io won't come back by itself. An API call
+    // answers 401 if the session is over (which signs out); otherwise connect again.
+    if (reason === 'io server disconnect') {
+      void authApi.me().then(
+        () => {
+          if (sharing()) connect();
+        },
+        () => undefined,
+      );
+    }
     // Not connected: who else is here is not known (and who leaves meanwhile isn't either).
     forgetLeaving();
     liveCursors.clear();
@@ -193,7 +260,7 @@ export function startLiveSync(): () => void {
   // --- The Share switch --------------------------------------------------------------------------
   const share = (on: boolean) => {
     if (on) {
-      socket.connect();
+      connect();
       return;
     }
     // Off: nothing more comes in, and what was waiting is dropped; on again catches up.
@@ -207,18 +274,19 @@ export function startLiveSync(): () => void {
     const on = sharingOn(state);
     if (on !== sharingOn(previous)) share(on);
   });
-  if (sharing()) socket.connect();
+  if (sharing()) connect();
   else missed = true;
 
   socket.on('changed', (message: ChangeMessage) => {
     // A change of members: of the project on screen, or your own in any project (only those reach
     // a tab that doesn't have the project open).
-    if (message.entity === 'member') {
-      // Someone left or was removed: gone from the list at once, not only after the reload (which
-      // waits for a quiet moment, and a tab in the background may run its timers late).
+    if (message.entity === 'member' || message.entity === 'invitation') {
+      // Someone left or was removed, or an invitation went: gone from the list at once, not only
+      // after the reload (which waits for a quiet moment, and a tab in the background may run its
+      // timers late).
       if (message.action === 'delete' && message.id)
         useAppStore.getState().forgetMember(message.id);
-      return queue(RELOADS.member);
+      return queue(RELOADS[message.entity]);
     }
     // About a project that is no longer on screen (it was switched a moment ago).
     if (message.projectId !== selected()) return;
@@ -265,20 +333,41 @@ export function startLiveSync(): () => void {
     const now = [...pending];
     pending.clear();
     const before = selected();
+    const session = currentSession();
     const results = await Promise.all(now.map((reload) => loaders[reload]()));
     running = false;
+    // Signed out meanwhile (or the board closed): nothing of this is about anyone now.
+    if (stopped || currentSession() !== session) {
+      pending.clear();
+      return;
+    }
     // The project on screen left the list without being deleted: you were removed from it (unless
     // you left it yourself, here).
-    if (before && !selected() && !announced.has(before) && !leftHere.has(before)) {
+    if (
+      before &&
+      !selected() &&
+      !announced.has(before) &&
+      !leftHere.has(before) &&
+      !deletedHere.has(before)
+    ) {
       toast.info('You no longer have access to this project', {
         description: 'An owner removed you from it.',
       });
     }
-    // Dropped as out of date: again in a moment (with anything that came in meanwhile).
+    // Dropped as out of date, or failed: again in a moment (with anything that came in meanwhile).
+    // Failing again and again (the server is down) waits longer each time instead of asking
+    // several times a second; while disconnected, the catch-up on reconnect covers it.
     now.forEach((reload, index) => {
       if (!results[index]) pending.add(reload);
     });
-    if (pending.size > 0) schedule(RETRY_MS);
+    failures = results.every(Boolean) ? 0 : failures + 1;
+    if (pending.size === 0) return;
+    if (!socket.connected) {
+      pending.clear();
+      missed = true;
+      return;
+    }
+    schedule(Math.min(RETRY_MS * 2 ** Math.max(failures - 1, 0), RETRY_MAX_MS));
   }
 
   const press = () => {
@@ -294,8 +383,12 @@ export function startLiveSync(): () => void {
   window.addEventListener('pointercancel', release, true);
   // Let go outside the window, or the window lost focus mid-drag: no pointerup comes.
   window.addEventListener('blur', release);
+  // A context menu can open on the press, and its release never reaches the page.
+  window.addEventListener('contextmenu', release, true);
   // Back on screen: what came in while hidden is loaded now (a hidden tab's timers run late).
   const onVisible = () => {
+    // Hidden mid-press (a switch of tab, or a menu of the system): the press is over.
+    if (document.visibilityState === 'hidden') release();
     if (document.visibilityState === 'visible' && pending.size > 0) schedule(0);
   };
   document.addEventListener('visibilitychange', onVisible);
@@ -380,6 +473,7 @@ export function startLiveSync(): () => void {
   });
 
   return () => {
+    stopped = true;
     clearTimeout(timer);
     stopFollowing();
     stopSharingSwitch();
@@ -388,6 +482,9 @@ export function startLiveSync(): () => void {
     window.removeEventListener('pointerup', release, true);
     window.removeEventListener('pointercancel', release, true);
     window.removeEventListener('blur', release);
+    window.removeEventListener('contextmenu', release, true);
+    clearTimeout(rejoinTimer);
+    clearTimeout(reconnectTimer);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('wheel', onScroll);
