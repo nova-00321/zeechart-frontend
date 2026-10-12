@@ -18,22 +18,25 @@ const reloadBoard = () => {
 };
 
 export default function ConflictDialog() {
-  const [conflict, setConflict] = useState<Conflict | null>(null);
+  // One save after another can be refused (a drag of several bars): each is asked about in turn.
+  const [queue, setQueue] = useState<Conflict[]>([]);
+  const conflict = queue[0] ?? null;
+  const next = () => setQueue((current) => current.slice(1));
   const [busy, setBusy] = useState(false);
 
   useEffect(
     () =>
-      onConflict((next) => {
+      onConflict((refused) => {
         // The screen that made the save would say it failed too: this dialog says it instead.
-        muteErrorsSaying(next.message);
-        setConflict(next);
+        muteErrorsSaying(refused.message);
+        setQueue((current) => [...current, refused]);
         reloadBoard();
       }),
     [],
   );
 
   const close = () => {
-    if (!busy) setConflict(null);
+    if (!busy) next();
   };
 
   const saveMine = async () => {
@@ -41,7 +44,7 @@ export default function ConflictDialog() {
     setBusy(true);
     const ok = await conflict.retry().catch(() => false);
     setBusy(false);
-    setConflict(null);
+    next();
     reloadBoard();
     if (!ok) {
       toast.error("Couldn't save your change", {

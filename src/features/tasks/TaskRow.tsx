@@ -104,10 +104,21 @@ function EditableName({
     const name = value.trim();
     if (save && name && name !== task.name) {
       setSaving(name);
+      const failure: { conflict?: boolean } = {};
       void useAppStore
         .getState()
-        .updateTask(task.id, { name })
-        .finally(() => setSaving(null));
+        .updateTask(task.id, { name }, failure)
+        .then((saved) => {
+          setSaving(null);
+          // Not saved (a toast says why): open again with what was typed, not lost. Not after a
+          // conflict: the conflict dialog asks what to keep (Use mine saves it), and a field
+          // open behind it would save on its own when the dialog takes the focus.
+          if (!saved && !failure.conflict) {
+            finished.current = false;
+            setValue(name);
+            setEditing(true);
+          }
+        });
     }
   };
 

@@ -192,7 +192,7 @@ export default function RevisionPanel() {
         description: `A new project of yours, from v${version.number}. “${project.name}” is unchanged.`,
       });
       const store = useAppStore.getState();
-      await store.refreshProjects();
+      await store.loadProjectsNow();
       store.selectProject(made.id);
     } catch (error) {
       fail("Couldn't create the project", error);

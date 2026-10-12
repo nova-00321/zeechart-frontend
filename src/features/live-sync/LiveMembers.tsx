@@ -13,8 +13,11 @@ import { sharingOn } from './sharing';
 /** How many chips show; the rest are "+N". */
 const SHOWN = 4;
 
+/** This tab: the server names a tab by its user and its id (`<userId>:<CLIENT_ID>`). */
+const isThisTab = (member: LiveMember) => member.id === `${member.userId}:${CLIENT_ID}`;
+
 function Chip({ member }: { member: LiveMember }) {
-  const you = member.id === CLIENT_ID;
+  const you = isThisTab(member);
   return (
     <Tooltip content={you ? `You (this tab): ${member.name}` : member.name}>
       <span
@@ -41,10 +44,7 @@ function LiveMembers() {
   const members = useAppStore((state) => state.liveMembers);
   if (!sharing || members.length === 0) return null;
   // This tab first, then the others in the order they came.
-  const ordered = [
-    ...members.filter((member) => member.id === CLIENT_ID),
-    ...members.filter((member) => member.id !== CLIENT_ID),
-  ];
+  const ordered = [...members.filter(isThisTab), ...members.filter((member) => !isThisTab(member))];
   const shown = ordered.slice(0, SHOWN);
   const more = ordered.slice(SHOWN);
   return (

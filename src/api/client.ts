@@ -29,6 +29,17 @@ export const onSaveDone = (listener: () => void) => {
   return () => writeDone.delete(listener);
 };
 
+/** Resolves when this tab has no save out (now, or once the last one has its answer). */
+export const savesDone = () =>
+  new Promise<void>((resolve) => {
+    if (writesInFlight === 0) return resolve();
+    const stop = onSaveDone(() => {
+      if (writesInFlight > 0) return;
+      stop();
+      resolve();
+    });
+  });
+
 const finished = (request: Request) => {
   if (!writes.delete(request)) return;
   writesInFlight--;

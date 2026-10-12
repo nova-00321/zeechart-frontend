@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { returnPath, restoreSession } from '../../features/auth';
+import { restoreSession, returnPath, signedOutByChoice } from '../../features/auth';
 import { useAppStore } from '../../store/app-store';
 
 // Which pages need a sign-in (#50). While a stored sign-in is being checked, nothing is decided.
@@ -38,6 +38,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (status === 'signedIn') return children;
   if (status === 'signedOut') {
+    // After Sign out, no way back here (it was the last account's page).
+    if (signedOutByChoice()) return <Navigate to="/signin" replace />;
     return <Navigate to="/signin" replace state={{ from: location.pathname + location.search }} />;
   }
   return <SessionPending />;

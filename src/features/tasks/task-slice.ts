@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
-import { savesInFlight, savesStarted } from '../../api/client';
-import { ApiError } from '../../api/errors';
+import { savesDone, savesInFlight, savesStarted } from '../../api/client';
+import { ApiError, ConflictError } from '../../api/errors';
 import * as dependenciesApi from '../../api/dependencies';
 import * as tasksApi from '../../api/tasks';
 import type { TaskPriority, TaskType } from '../../api/task-options';
@@ -44,18 +44,27 @@ export interface TaskSlice {
   changeTaskType: (id: string, type: TaskType) => Promise<boolean>;
   /** True while a delete, priority or group request for selected tasks is running. */
   tasksBusy: boolean;
-  /** Save changes to one task and put the saved task in the list. Resolves true when saved. */
-  updateTask: (id: string, patch: UpdateTaskDto) => Promise<boolean>;
+  /**
+   * Save changes to one task and put the saved task in the list. Resolves true when saved.
+   * `failure`, when given, is told why it wasn't: a conflict (the conflict dialog asks what to keep)
+   * or another error (a toast said so).
+   */
+  updateTask: (
+    id: string,
+    patch: UpdateTaskDto,
+    failure?: { conflict?: boolean },
+  ) => Promise<boolean>;
   /**
    * Reload the tasks and links without the loading state. The server moves tasks by itself when a
    * dependency needs it (a successor pushed later, a group's tasks moved with it), so the list is
    * read again after those changes. Also after another tab's change (see live-sync).
    *
    * Resolves false when the answer was dropped as out of date: a drag of this tab began while it
-   * was loading, or (with `unlessSaving`) a save of this tab was out or began meanwhile. The caller
-   * may try again later.
+   * was loading, or (with `unlessSaving`) a save of this tab was out or began meanwhile. Without
+   * `unlessSaving`, a save that began meanwhile makes it load once more after that save (`again`
+   * marks that second try). The caller may try again later.
    */
-  refreshTasks: (options?: { unlessSaving?: boolean }) => Promise<boolean>;
+  refreshTasks: (options?: { unlessSaving?: boolean; again?: boolean }) => Promise<boolean>;
   /**
    * Move or resize tasks on the chart. The store changes at once (the bar is already where the
    * user dropped it) and the API is called in the background; if a save fails the task goes back
@@ -227,7 +236,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     }
   },
 
-  updateTask: async (id, patch) => {
+  updateTask: async (id, patch, failure) => {
     try {
       const saved = await tasksApi.updateTask(id, patch);
       set((state) => ({ tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) }));
@@ -240,6 +249,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       }
       return true;
     } catch (error) {
+      if (failure) failure.conflict = error instanceof ConflictError;
       toast.error("Couldn't save the task", {
         description: messageOf(error, 'Something went wrong. Try again.'),
       });
@@ -261,7 +271,14 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       ]);
       if (get().tasksProjectId !== projectId) return true;
       if (startedAt !== moveCount) return false;
-      if (options?.unlessSaving && savesStarted() !== savesAtStart) return false;
+      // A save of this tab began while this loaded: the answer may be from before it, and would
+      // put back what was just changed (this tab is never sent its own changes). Dropped. Asked for
+      // by this tab after a save of its own: loaded again once its saves have their answers.
+      if (savesStarted() !== savesAtStart) {
+        if (options?.unlessSaving || options?.again) return false;
+        await savesDone();
+        return get().refreshTasks({ again: true });
+      }
       // The server agrees with what is shown (the usual case after a drag): change nothing.
       const state = get();
       if (sameTasks(state.tasks, tasks) && sameLinks(state.dependencies, dependencies)) return true;
@@ -414,12 +431,22 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
             await save(move);
           } catch (error) {
             failed = true;
+            // A conflict on one group: the others are still saved (the dialog settles that one).
+            // Any other failure stops here, and the whole drag goes back.
+            if (error instanceof ConflictError) {
+              reason = error;
+              continue;
+            }
             reason = error;
             break;
           }
         }
       }
       if (!failed) return true;
+      // Someone else changed one of them meanwhile: the conflict dialog asks what to keep (theirs:
+      // the board shows what the server has; mine: that save is sent again, which completes the
+      // move). So nothing is sent back here, which would leave "Use mine" with half a move.
+      if (reason instanceof ConflictError) return false;
       const back = new Map(
         everything.filter((move) => newest(move.id)).map((move) => [move.id, before.get(move.id)]),
       );
@@ -479,7 +506,20 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       await get().refreshTasks();
       return true;
     } catch (error) {
-      set({ tasks: before });
+      // Back where they were: only what this move changed (their place, its group, and the type of
+      // a task it went into), not anything else saved meanwhile.
+      const was = new Map(before.map((item) => [item.id, item]));
+      set((state) => ({
+        tasks: state.tasks.map((candidate) => {
+          const old = was.get(candidate.id);
+          if (!old) return candidate;
+          // The task it went into: only its type (a plain task became a group for it).
+          if (!orderOf.has(candidate.id)) {
+            return candidate.id === parentId ? { ...candidate, type: old.type } : candidate;
+          }
+          return { ...candidate, parentId: old.parentId, order: old.order, type: old.type };
+        }),
+      }));
       toast.error("Couldn't move the task", {
         description: messageOf(error, 'It went back to where it was.'),
       });
@@ -564,7 +604,15 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       }
       await tasksApi.deleteTask(id);
       const fresh = await tasksApi.listTasks(tasksProjectId);
-      if (get().tasksProjectId === tasksProjectId) set({ tasks: fresh });
+      if (get().tasksProjectId === tasksProjectId) {
+        // Its links went with it (the server deletes them): not left pointing at nothing.
+        set((state) => ({
+          tasks: fresh,
+          dependencies: state.dependencies.filter(
+            (link) => link.fromTaskId !== id && link.toTaskId !== id,
+          ),
+        }));
+      }
       set({ tasksBusy: false });
       toast.success('Group released', {
         description: `“${group.name}” was removed; its tasks are kept.`,

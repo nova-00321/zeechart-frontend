@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { SignIn, SignUp } from '../../features/auth';
+import { InviteLinkPage } from '../../features/members';
 
 import Board from '../../pages/Board';
 import TokenSample from '../../pages/dev/TokenSample';
@@ -17,6 +18,8 @@ export const router = createBrowserRouter([
     path: '/board/:projectId?',
     element: createElement(RequireAuth, null, createElement(Board)),
   },
+  // An invitation's secret link: open to anyone (it says what it is for, then asks to sign in).
+  { path: '/invite/:token', element: createElement(InviteLinkPage) },
   { path: '/token-sample', element: createElement(TokenSample) },
   { path: '*', element: createElement(NotFound) },
 ]);

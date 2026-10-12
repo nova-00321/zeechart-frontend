@@ -1,5 +1,6 @@
 import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ProjectEvent } from '../../api/types';
+import { useAppStore } from '../../store/app-store';
 import Tooltip from '../../components/ui/Tooltip';
 import { PlusIcon } from '../../components/icons/icons';
 import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from './chart-axis';
@@ -410,6 +411,13 @@ export function EventsLaneLabel({
   /** Half-height rows: smaller text. */
   compact?: boolean;
 }) {
+  // Loading the events failed: a button to try again (and no add, which might duplicate one).
+  // Read here, not passed in: the chart's options don't change (and rebuild it) for it.
+  const failed = useAppStore((state) => state.eventsFailed);
+  const retry = () => {
+    const { eventsProjectId, fetchEvents } = useAppStore.getState();
+    if (eventsProjectId) void fetchEvents(eventsProjectId);
+  };
   return (
     <div className="flex h-full items-center gap-2 px-3">
       <span className={`font-semibold text-ink ${compact ? 'text-caption' : 'text-body'}`}>
@@ -420,7 +428,17 @@ export function EventsLaneLabel({
           {count}
         </span>
       )}
-      {!locked && (
+      {failed && (
+        <button
+          type="button"
+          className={`ml-auto btn btn-secondary btn-sm ${compact ? 'min-h-0! px-2! py-0! text-caption' : ''}`}
+          title="The events couldn't be loaded"
+          onClick={retry}
+        >
+          Retry
+        </button>
+      )}
+      {!locked && !failed && (
         <Tooltip content="Add an event" side="right">
           <button
             type="button"

@@ -10,6 +10,8 @@ export interface EventSlice {
   events: ProjectEvent[];
   /** Which project `events` belongs to; null when no project is selected. */
   eventsProjectId: string | null;
+  /** Loading them failed (the Events row offers to try again; a toast does not last). */
+  eventsFailed: boolean;
   fetchEvents: (projectId: string) => Promise<void>;
   /**
    * Load the shown project's events again, quietly (another tab changed them, see live-sync).
@@ -38,12 +40,14 @@ const byStart = (a: ProjectEvent, b: ProjectEvent) =>
 export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
   events: [],
   eventsProjectId: null,
+  eventsFailed: false,
 
   fetchEvents: async (projectId) => {
     // Switching project: drop the old project's events at once instead of showing them under the new one.
     set((state) => ({
       eventsProjectId: projectId,
       events: state.eventsProjectId === projectId ? state.events : [],
+      eventsFailed: false,
     }));
     try {
       const events = await eventsApi.listEvents(projectId);
@@ -52,6 +56,7 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
       set({ events });
     } catch (error) {
       if (get().eventsProjectId !== projectId) return;
+      set({ eventsFailed: true });
       toast.error("Couldn't load the events", {
         description: messageOf(error, 'Something went wrong. Try again.'),
         // Only while that project is still the one on screen: the toast outlives a project switch.
@@ -74,7 +79,7 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
       const events = await eventsApi.listEvents(projectId);
       if (get().eventsProjectId !== projectId) return true;
       if (savesStarted() !== savesAtStart) return false;
-      set({ events });
+      set({ events, eventsFailed: false });
       return true;
     } catch (error) {
       console.error(error);
@@ -82,7 +87,7 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
     }
   },
 
-  clearEvents: () => set({ events: [], eventsProjectId: null }),
+  clearEvents: () => set({ events: [], eventsProjectId: null, eventsFailed: false }),
 
   createEvent: async (input) => {
     try {

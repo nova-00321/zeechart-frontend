@@ -22,6 +22,12 @@ const based = new Map<string, number>();
 /** The version last seen of a row, if any. */
 export const versionOf = (id: string) => seen.get(id);
 
+/** Forgets every version known (signed out: the next account starts from what it loads). */
+export function forgetVersions() {
+  seen.clear();
+  based.clear();
+}
+
 /**
  * Runs an edit made from an older copy of some rows (a dialog opened a while ago): its saves are
  * sent with those versions, so a change someone made since to the same fields is caught.

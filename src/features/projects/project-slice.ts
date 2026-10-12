@@ -1,11 +1,15 @@
 import type { StateCreator } from 'zustand';
 import { savesInFlight, savesStarted } from '../../api/client';
+import { currentSession } from '../../api/session';
 import { ApiError } from '../../api/errors';
 import * as projectsApi from '../../api/projects';
 import type { Project } from '../../api/types';
 import { toast } from '../../store/toast-store';
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+/** Projects this tab deleted: live-sync does not say "an owner removed you" for them. */
+export const deletedHere = new Set<string>();
 
 export interface ProjectSlice {
   projects: Project[];
@@ -21,6 +25,11 @@ export interface ProjectSlice {
    * answer was dropped because a save of this tab was out or began while it loaded.
    */
   refreshProjects: () => Promise<boolean>;
+  /**
+   * Load the list again now, after a change this tab just made to it (left a project, made a copy):
+   * not dropped for a save, as `refreshProjects` may be. Resolves false when it failed.
+   */
+  loadProjectsNow: () => Promise<boolean>;
   createProject: (name: string) => Promise<boolean>;
   selectProject: (id: string | null) => void;
   archiveProject: (id: string) => Promise<boolean>;
@@ -36,6 +45,30 @@ function messageOf(error: unknown, fallback: string): string {
 }
 
 export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
+  /**
+   * The list, quietly. `savesAtStart`: dropped (false) when a save of this tab began while it
+   * loaded (its answer may be from before the save); null: kept whatever happened meanwhile.
+   */
+  const load = async (savesAtStart: number | null): Promise<boolean> => {
+    try {
+      const asked = currentSession();
+      const projects = await projectsApi.listProjects();
+      // Signed out (or in as someone else) meanwhile: not this account's list.
+      if (currentSession() !== asked) return true;
+      if (savesAtStart !== null && savesStarted() !== savesAtStart) return false;
+      set((state) => ({
+        projects,
+        selectedProjectId: projects.some((project) => project.id === state.selectedProjectId)
+          ? state.selectedProjectId
+          : null,
+      }));
+      return true;
+    } catch (error) {
+      console.error(error);
+      return false;
+    }
+  };
+
   const changeArchived = async (id: string, action: 'archive' | 'reopen'): Promise<boolean> => {
     if (get().archiving) return false;
     set({ archiving: true });
@@ -79,8 +112,11 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
     fetchProjects: async () => {
       if (get().status === 'loading') return;
       set({ status: 'loading' });
+      const asked = currentSession();
       try {
         const projects = await projectsApi.listProjects();
+        // Signed out (or in as someone else) meanwhile: not this account's list.
+        if (currentSession() !== asked) return;
         set((state) => ({
           projects,
           status: 'ready',
@@ -89,6 +125,8 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
             : null,
         }));
       } catch (error) {
+        // Signed out meanwhile (a 401 ends the session first): nothing to say about this list.
+        if (currentSession() !== asked) return;
         set({ status: 'error' });
         toast.error("Couldn't load projects", {
           description: messageOf(error, 'Something went wrong. Try again.'),
@@ -99,22 +137,10 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
 
     refreshProjects: async () => {
       if (savesInFlight()) return false;
-      const savesAtStart = savesStarted();
-      try {
-        const projects = await projectsApi.listProjects();
-        if (savesStarted() !== savesAtStart) return false;
-        set((state) => ({
-          projects,
-          selectedProjectId: projects.some((project) => project.id === state.selectedProjectId)
-            ? state.selectedProjectId
-            : null,
-        }));
-        return true;
-      } catch (error) {
-        console.error(error);
-        return false;
-      }
+      return load(savesStarted());
     },
+
+    loadProjectsNow: () => load(null),
 
     createProject: async (name) => {
       if (get().creating) return false;
@@ -154,6 +180,7 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
           deleting: false,
         }));
       try {
+        deletedHere.add(id);
         await projectsApi.deleteProject(id);
         removeFromList();
         toast.success('Project deleted', {

@@ -9,7 +9,7 @@ import { Input } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Popover from '../../components/ui/Popover';
 import { Select } from '../../components/ui/Select';
-import { useAppStore } from '../../store/app-store';
+import { canEditProject, useAppStore } from '../../store/app-store';
 import { TASK_COLORS } from '../../theme/task-colors';
 import { CloseIcon, MinusIcon, PlusIcon } from '../../components/icons/icons';
 import { DeleteTasksDialog } from './TaskDialogs';
@@ -134,11 +134,10 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   const [progress, setProgress] = useState(String(task.progress));
   const [parentId, setParentId] = useState<string>(task.parentId ?? '');
   const [notes, setNotes] = useState(task.description ?? '');
-  const initialLinks = useMemo(
-    () => dependencies.filter((link) => link.toTaskId === task.id).map(toDraft),
-    // Taken once, when the dialog opens: what is edited here is compared with it on save.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+  // The links as saved: taken when the dialog opens, and kept up to date as a save goes through
+  // them (a save that stops half way, then is tried again, does not repeat what was done).
+  const [initialLinks, setInitialLinks] = useState<LinkDraft[]>(() =>
+    dependencies.filter((link) => link.toTaskId === task.id).map(toDraft),
   );
   const [links, setLinks] = useState<LinkDraft[]>(initialLinks);
   const [saving, setSaving] = useState(false);
@@ -234,8 +233,11 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
     const store = useAppStore.getState();
     // Saved as an edit of the version the dialog opened on (a change made since by someone else to
     // the same fields is caught: backend #21).
+    // Made a viewer while it saves (the dialog closes then): the steps left would only be refused.
+    const allowed = () => canEditProject(useAppStore.getState());
     const done = await withBaseVersions({ [task.id]: opened.version }, async () => {
       if (type !== opened.type && !(await store.changeTaskType(task.id, type))) return false;
+      if (!allowed()) return false;
       const newParent = parentId || null;
       if (newParent !== opened.parentId) {
         // To the end of its new group (or of the top level).
@@ -244,22 +246,33 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
           .tasks.filter((item) => item.parentId === newParent && item.id !== task.id).length;
         if (!(await store.moveTaskTo(task.id, newParent, level))) return false;
       }
+      if (!allowed()) return false;
       const patch = fieldPatch();
       if (Object.keys(patch).length > 0 && !(await store.updateTask(task.id, patch))) return false;
-      // Links: the ones removed, then the ones changed, then the new ones.
+      if (!allowed()) return false;
+      // Links: the ones removed, then the ones changed, then the new ones. Each one done is noted
+      // at once (saved: the base; added: its id), so a retry after a refusal only does the rest.
+      let saved = initialLinks;
+      let drafts = links;
+      const note = () => {
+        setInitialLinks(saved);
+        setLinks(drafts);
+      };
       for (const old of initialLinks) {
         if (links.some((link) => link.id === old.id)) continue;
         const message = await store.removeDependency(old.id!);
-        if (message) return (setLinkError(message), false);
+        if (message) return (note(), setLinkError(message), false);
+        saved = saved.filter((item) => item.id !== old.id);
       }
-      for (const link of links) {
+      for (const [index, link] of links.entries()) {
         const old = initialLinks.find((item) => item.id === link.id);
         if (link.id && old && (old.type !== link.type || old.lagDays !== link.lagDays)) {
           const message = await store.updateDependency(link.id, {
             type: link.type,
             lagDays: link.lagDays,
           });
-          if (message) return (setLinkError(message), false);
+          if (message) return (note(), setLinkError(message), false);
+          saved = saved.map((item) => (item.id === link.id ? { ...link } : item));
         }
         if (!link.id) {
           const message = await store.createDependency(
@@ -268,13 +281,25 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
             link.type,
             link.lagDays,
           );
-          if (message) return (setLinkError(message), false);
+          if (message) return (note(), setLinkError(message), false);
+          const made = useAppStore
+            .getState()
+            .dependencies.find(
+              (item) => item.fromTaskId === link.fromTaskId && item.toTaskId === task.id,
+            );
+          if (made) {
+            const added = { ...link, id: made.id };
+            saved = [...saved, added];
+            drafts = drafts.map((item, at) => (at === index ? added : item));
+          }
         }
       }
+      note();
       return true;
     });
-    // Links push tasks, groups refit: show what the server has now.
-    await useAppStore.getState().refreshTasks();
+    // Links push tasks, groups refit: the stored dates are loaded, but not waited for (it waits for
+    // every save of this tab, which may take a while).
+    void useAppStore.getState().refreshTasks();
     setSaving(false);
     if (done) onClose();
   };
@@ -329,215 +354,225 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
           className="flex flex-col gap-4"
           onSubmit={(event) => void save(event)}
         >
-          <div className="flex items-end gap-3">
-            <Input
-              label="Task name"
-              size="sm"
-              value={name}
-              maxLength={255}
-              autoComplete="off"
-              required
-              fieldClassName="min-w-0 flex-1"
-              onChange={(event) => setName(event.target.value)}
-            />
-            <Labelled label="Color">
-              <Popover
-                open={colorOpen}
-                onOpenChange={setColorOpen}
-                align="end"
-                trigger={
-                  <button
-                    type="button"
-                    aria-label="Change color"
-                    className="size-9 shrink-0 rounded-full border-2 border-card shadow-[0_0_0_1px_var(--color-line-strong)]"
-                    style={{ backgroundColor: color }}
-                  />
-                }
-              >
-                <ColorPalette
-                  label="Color"
-                  colors={TASK_COLORS}
-                  value={color}
-                  onValueChange={(next) => {
-                    setColor(next);
-                    setColorOpen(false);
-                  }}
-                />
-              </Popover>
-            </Labelled>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <DatePicker label="Start date" className="input-sm" value={start} onChange={setStart} />
-            <DatePicker
-              label="End date"
-              className="input-sm"
-              value={isMilestone ? start : fitted && endIso ? parseDay(endIso) : end}
-              onChange={setEnd}
-              minDate={start}
-              disabled={isMilestone || fitted}
-              hint={
-                isMilestone
-                  ? 'A milestone is one day.'
-                  : fitted
-                    ? 'A group spans its tasks: a new start moves it.'
-                    : undefined
-              }
-              error={
-                !isMilestone && !datesOk && start && end ? 'Ends before it starts.' : undefined
-              }
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Labelled label="Priority">
-              <Choice
-                label="Priority"
-                value={priority}
-                options={PRIORITIES}
-                onChange={setPriority}
-                pressed={(value) => PRIORITIES.find((item) => item.value === value)?.on ?? ''}
+          {/* Nothing edits while it saves: what was changed then would be lost (see note()). */}
+          <fieldset disabled={saving} className="m-0 contents border-0 p-0">
+            <div className="flex items-end gap-3">
+              <Input
+                label="Task name"
+                size="sm"
+                value={name}
+                maxLength={255}
+                autoComplete="off"
+                required
+                fieldClassName="min-w-0 flex-1"
+                onChange={(event) => setName(event.target.value)}
               />
-            </Labelled>
-            <Labelled label="Type">
-              <Choice
-                label="Type"
-                value={type}
-                options={TYPES}
-                onChange={setType}
-                pressed={() => 'border-accent bg-accent-soft text-accent-strong'}
-              />
-              {task.type === 'group' && type !== 'group' && hasChildren && (
-                <span className="text-caption text-danger">
-                  Move or delete its tasks first: a task cannot hold tasks.
-                </span>
-              )}
-            </Labelled>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label={`Progress ${progressOk ? percent : 0}%`}
-              size="sm"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={100}
-              value={progress}
-              error={progressOk ? undefined : 'A whole number from 0 to 100.'}
-              onChange={(event) => setProgress(event.target.value)}
-            />
-            <div className="flex flex-col gap-1">
-              <Select
-                label="Parent"
-                className="input-sm"
-                value={parentId || '__none'}
-                onValueChange={(value) => setParentId(value === '__none' ? '' : value)}
-                options={[{ value: '__none', label: 'None (top level)' }, ...parents]}
-              />
-              {becomesGroup && (
-                <span className="text-caption text-ink-muted">
-                  It becomes a group holding this task.
-                </span>
-              )}
-            </div>
-          </div>
-
-          <Labelled label="Dependencies">
-            <div className="flex flex-col gap-1.5">
-              {links.length === 0 && (
-                <span className="text-caption text-ink-muted">It follows no other task.</span>
-              )}
-              {links.map((link, index) => {
-                const from = byId.get(link.fromTaskId);
-                return (
-                  <div
-                    key={link.id ?? `new-${link.fromTaskId}`}
-                    className="flex items-center gap-2 rounded-lg border border-line bg-field px-2.5 py-1.5"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">
-                      {from?.name ?? 'A deleted task'}
-                    </span>
-                    <div role="radiogroup" aria-label="Link type" className="flex gap-1">
-                      {LINK_TYPES.map((kind) => (
-                        <button
-                          key={kind}
-                          type="button"
-                          role="radio"
-                          aria-checked={link.type === kind}
-                          title={LINK_NAMES[kind]}
-                          className={`rounded px-1.5 py-0.5 text-caption font-semibold ${
-                            link.type === kind
-                              ? 'bg-accent text-card'
-                              : 'text-ink-muted hover:bg-hover hover:text-ink'
-                          }`}
-                          onClick={() => setLink(index, { type: kind })}
-                        >
-                          {kind}
-                        </button>
-                      ))}
-                    </div>
+              <Labelled label="Color">
+                <Popover
+                  open={colorOpen}
+                  onOpenChange={setColorOpen}
+                  align="end"
+                  trigger={
                     <button
                       type="button"
-                      aria-label="One day less"
-                      className="btn btn-sm btn-ghost btn-icon"
-                      disabled={link.lagDays <= -MAX_LAG}
-                      onClick={() => setLink(index, { lagDays: link.lagDays - 1 })}
-                    >
-                      <MinusIcon />
-                    </button>
-                    <span
-                      className="w-10 text-center text-caption tabular-nums"
-                      aria-label={`Lag ${link.lagDays} days`}
-                    >
-                      {link.lagDays} d
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="One day more"
-                      className="btn btn-sm btn-ghost btn-icon"
-                      disabled={link.lagDays >= MAX_LAG}
-                      onClick={() => setLink(index, { lagDays: link.lagDays + 1 })}
-                    >
-                      <PlusIcon />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove the link from ${from?.name ?? 'this task'}`}
-                      className="btn btn-sm btn-ghost btn-icon"
-                      onClick={() => setLinks((current) => current.filter((_, at) => at !== index))}
-                    >
-                      <CloseIcon />
-                    </button>
-                  </div>
-                );
-              })}
-              {linkable.length > 0 && (
-                <Select
-                  aria-label="Add a task this one follows"
-                  className="input-sm"
-                  placeholder="+ Add a task this one follows…"
-                  value=""
-                  onValueChange={(fromTaskId) =>
-                    setLinks((current) => [...current, { fromTaskId, type: 'FS', lagDays: 0 }])
+                      aria-label="Change color"
+                      className="size-9 shrink-0 rounded-full border-2 border-card shadow-[0_0_0_1px_var(--color-line-strong)]"
+                      style={{ backgroundColor: color }}
+                    />
                   }
-                  options={linkable.map((item) => ({ value: item.id, label: item.name }))}
-                />
-              )}
-              {linkError && <span className="text-caption text-danger">{linkError}</span>}
+                >
+                  <ColorPalette
+                    label="Color"
+                    colors={TASK_COLORS}
+                    value={color}
+                    onValueChange={(next) => {
+                      setColor(next);
+                      setColorOpen(false);
+                    }}
+                  />
+                </Popover>
+              </Labelled>
             </div>
-          </Labelled>
 
-          <Labelled label="Notes">
-            <textarea
-              className="input min-h-20"
-              rows={3}
-              placeholder="Add notes…"
-              aria-label="Notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-            />
-          </Labelled>
+            <div className="grid grid-cols-2 gap-3">
+              <DatePicker
+                label="Start date"
+                className="input-sm"
+                value={start}
+                onChange={(date) => date && setStart(date)}
+              />
+              <DatePicker
+                label="End date"
+                className="input-sm"
+                value={isMilestone ? start : fitted && endIso ? parseDay(endIso) : end}
+                onChange={(date) => date && setEnd(date)}
+                minDate={start}
+                disabled={isMilestone || fitted}
+                hint={
+                  isMilestone
+                    ? 'A milestone is one day.'
+                    : fitted
+                      ? 'A group spans its tasks: a new start moves it.'
+                      : undefined
+                }
+                error={
+                  !isMilestone && !datesOk && start && end ? 'Ends before it starts.' : undefined
+                }
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Labelled label="Priority">
+                <Choice
+                  label="Priority"
+                  value={priority}
+                  options={PRIORITIES}
+                  onChange={setPriority}
+                  pressed={(value) => PRIORITIES.find((item) => item.value === value)?.on ?? ''}
+                />
+              </Labelled>
+              <Labelled label="Type">
+                <Choice
+                  label="Type"
+                  value={type}
+                  options={TYPES}
+                  onChange={setType}
+                  pressed={() => 'border-accent bg-accent-soft text-accent-strong'}
+                />
+                {task.type === 'group' && type !== 'group' && hasChildren && (
+                  <span className="text-caption text-danger">
+                    Move or delete its tasks first: a task cannot hold tasks.
+                  </span>
+                )}
+              </Labelled>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label={`Progress ${progressOk ? percent : 0}%`}
+                size="sm"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                value={progress}
+                error={progressOk ? undefined : 'A whole number from 0 to 100.'}
+                onChange={(event) => setProgress(event.target.value)}
+              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="Parent"
+                  className="input-sm"
+                  value={parentId || '__none'}
+                  onValueChange={(value) => setParentId(value === '__none' ? '' : value)}
+                  options={[{ value: '__none', label: 'None (top level)' }, ...parents]}
+                />
+                {becomesGroup && (
+                  <span className="text-caption text-ink-muted">
+                    It becomes a group holding this task.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <Labelled label="Dependencies">
+              <div className="flex flex-col gap-1.5">
+                {links.length === 0 && (
+                  <span className="text-caption text-ink-muted">It follows no other task.</span>
+                )}
+                {links.map((link, index) => {
+                  const from = byId.get(link.fromTaskId);
+                  return (
+                    <div
+                      key={link.id ?? `new-${link.fromTaskId}`}
+                      className="flex items-center gap-2 rounded-lg border border-line bg-field px-2.5 py-1.5"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">
+                        {from?.name ?? 'A deleted task'}
+                      </span>
+                      <div role="radiogroup" aria-label="Link type" className="flex gap-1">
+                        {LINK_TYPES.map((kind) => (
+                          <button
+                            key={kind}
+                            type="button"
+                            role="radio"
+                            aria-checked={link.type === kind}
+                            title={LINK_NAMES[kind]}
+                            className={`rounded px-1.5 py-0.5 text-caption font-semibold ${
+                              link.type === kind
+                                ? 'bg-accent text-card'
+                                : 'text-ink-muted hover:bg-hover hover:text-ink'
+                            }`}
+                            onClick={() => setLink(index, { type: kind })}
+                          >
+                            {kind}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="One day less"
+                        className="btn btn-sm btn-ghost btn-icon"
+                        disabled={link.lagDays <= -MAX_LAG}
+                        onClick={() => setLink(index, { lagDays: link.lagDays - 1 })}
+                      >
+                        <MinusIcon />
+                      </button>
+                      <span
+                        className="w-10 text-center text-caption tabular-nums"
+                        aria-label={`Lag ${link.lagDays} days`}
+                      >
+                        {link.lagDays} d
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="One day more"
+                        className="btn btn-sm btn-ghost btn-icon"
+                        disabled={link.lagDays >= MAX_LAG}
+                        onClick={() => setLink(index, { lagDays: link.lagDays + 1 })}
+                      >
+                        <PlusIcon />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove the link from ${from?.name ?? 'this task'}`}
+                        className="btn btn-sm btn-ghost btn-icon"
+                        onClick={() =>
+                          setLinks((current) => current.filter((_, at) => at !== index))
+                        }
+                      >
+                        <CloseIcon />
+                      </button>
+                    </div>
+                  );
+                })}
+                {linkable.length > 0 && (
+                  <Select
+                    aria-label="Add a task this one follows"
+                    className="input-sm"
+                    placeholder="+ Add a task this one follows…"
+                    value=""
+                    onValueChange={(fromTaskId) =>
+                      setLinks((current) => [...current, { fromTaskId, type: 'FS', lagDays: 0 }])
+                    }
+                    options={linkable.map((item) => ({ value: item.id, label: item.name }))}
+                  />
+                )}
+                {linkError && <span className="text-caption text-danger">{linkError}</span>}
+              </div>
+            </Labelled>
+
+            <Labelled label="Notes">
+              <textarea
+                className="input min-h-20"
+                rows={3}
+                placeholder="Add notes…"
+                aria-label="Notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+            </Labelled>
+          </fieldset>
         </form>
       </Modal>
 

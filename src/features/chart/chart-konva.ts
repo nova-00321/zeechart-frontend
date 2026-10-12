@@ -482,3 +482,20 @@ export function clearLinkSelection(instance: unknown): void {
   selected.clear();
   (instance as { render: () => void }).render();
 }
+
+/**
+ * The task whose bar is at a point of the screen in `container` (the chart's frame), or null. For
+ * touch: the chart itself only answers mouse clicks, and a tap reaches it as none.
+ */
+export function taskAtPoint(container: Element, clientX: number, clientY: number): string | null {
+  const stage = Konva.stages.find((candidate) => container.contains(candidate.container()));
+  if (!stage) return null;
+  const box = stage.container().getBoundingClientRect();
+  let node: Konva.Node | null =
+    stage.getIntersection({ x: clientX - box.left, y: clientY - box.top }) ?? null;
+  for (; node; node = node.getParent()) {
+    const id = node.id();
+    if (id.startsWith(BAR_PREFIX)) return id.slice(BAR_PREFIX.length);
+  }
+  return null;
+}

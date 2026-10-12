@@ -62,6 +62,19 @@ export default function TaskBoard() {
   const [expanded, setExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(NO_SELECTION);
 
+  // Made a viewer by an owner while a dialog was open: it closes (its Save would only be refused).
+  useEffect(
+    () =>
+      useAppStore.subscribe((state, previous) => {
+        if (!canEditProject(state) && canEditProject(previous)) {
+          setEditingId(null);
+          setPendingDelete(null);
+          setGrouping(null);
+        }
+      }),
+    [setEditingId],
+  );
+
   // Follow the project picker: load that project's tasks, or forget them when none is selected.
   useEffect(() => {
     const { fetchTasks, clearTasks } = useAppStore.getState();

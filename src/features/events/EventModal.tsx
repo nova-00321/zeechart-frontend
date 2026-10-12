@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { versionOf, withBaseVersions } from '../../api/row-versions';
 import type { ProjectEvent } from '../../api/types';
 import { toIsoDate } from '../../components/ui/calendar';
@@ -51,6 +51,8 @@ export default function EventModal({ event, start, onClose }: EventModalProps) {
   const [busy, setBusy] = useState(false);
   // Delete asks first: the button turns into "Yes, delete" and "Keep".
   const [confirming, setConfirming] = useState(false);
+  // Keyboard focus follows the swap: to Keep when it asks, back to Delete Event on Keep.
+  const deleteRef = useRef<HTMLButtonElement>(null);
 
   const trimmed = name.trim();
   const canSave = trimmed.length > 0 && to >= from && !busy;
@@ -113,13 +115,18 @@ export default function EventModal({ event, start, onClose }: EventModalProps) {
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy}
-                onClick={() => setConfirming(false)}
+                autoFocus
+                onClick={() => {
+                  setConfirming(false);
+                  requestAnimationFrame(() => deleteRef.current?.focus());
+                }}
               >
                 Keep
               </button>
             </div>
           ) : event ? (
             <button
+              ref={deleteRef}
               type="button"
               className="btn btn-secondary"
               disabled={busy}

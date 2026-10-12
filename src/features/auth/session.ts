@@ -1,15 +1,19 @@
 import * as authApi from '../../api/auth';
 import { ApiError } from '../../api/errors';
+import { forgetVersions } from '../../api/row-versions';
 import { getToken, onSessionExpired, setToken } from '../../api/session';
 import type { AuthUser, SignInDto, SignUpDto } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 
 // Signing in, up and out (#50). The token lives in api/session.ts; who is signed in lives in the
-// store (auth-store.ts). Signing out also forgets the projects, tasks and events on screen, so the
-// next person to sign in on this browser never sees them.
+// store (auth-store.ts). Signing out also forgets everything of the account on screen (projects,
+// tasks, events, members, invitations, the row versions known, its switches), so the next person to
+// sign in on this browser never sees them; loads still on their way drop their answers (see
+// currentSession in api/session.ts).
 
 const signedIn = (token: string, user: AuthUser) => {
+  chosenSignOut = false;
   setToken(token);
   useAppStore.getState().setAuth({ user, authStatus: 'signedIn' });
 };
@@ -48,12 +52,33 @@ export async function signIn(input: SignInDto): Promise<string | null> {
 }
 
 /** Forget the token, the user, and the data on screen. `expired`: say why. */
+/**
+ * Whether the last sign-out was asked for (Sign out), not a session that ended: then there is no
+ * page to come back to (the next person to sign in starts at the board, not on this one's project).
+ */
+let chosenSignOut = false;
+export const signedOutByChoice = () => chosenSignOut;
+
 export function signOut(reason?: 'expired') {
+  chosenSignOut = reason !== 'expired';
   setToken(null);
   const store = useAppStore.getState();
   store.clearTasks();
   store.clearEvents();
-  useAppStore.setState({ projects: [], selectedProjectId: null, status: 'idle' });
+  useAppStore.setState({
+    projects: [],
+    selectedProjectId: null,
+    status: 'idle',
+    members: [],
+    membersOf: null,
+    invitations: [],
+    savingRoles: [],
+    checkedTaskIds: [],
+    // Each account starts with its own: live, and the chart unlocked.
+    liveSharing: true,
+    chartLocked: false,
+  });
+  forgetVersions();
   store.setAuth({ user: null, authStatus: 'signedOut' });
   if (reason === 'expired') {
     toast.info('Your session has ended', { description: 'Sign in again to continue.' });
