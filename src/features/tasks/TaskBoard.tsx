@@ -277,7 +277,8 @@ export default function TaskBoard() {
       <DeleteTasksDialog
         ids={pendingDelete}
         onClose={() => setPendingDelete(null)}
-        onDone={(deleted) => select(checkedIds.filter((id) => !deleted.includes(id)))}
+        // From the selection as it is when the delete ends, not as it was when the dialog opened.
+        onDone={(deleted) => useAppStore.getState().uncheckTasks(deleted)}
       />
 
       <GroupTasksDialog

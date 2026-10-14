@@ -3,6 +3,7 @@ import { savesInFlight, savesStarted } from '../../api/client';
 import * as eventsApi from '../../api/events';
 import { ApiError } from '../../api/errors';
 import type { CreateEventDto, ProjectEvent, UpdateEventDto } from '../../api/types';
+import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 
 export interface EventSlice {
@@ -37,12 +38,16 @@ function messageOf(error: unknown, fallback: string): string {
 const byStart = (a: ProjectEvent, b: ProjectEvent) =>
   a.startDate.localeCompare(b.startDate) || a.createdAt.localeCompare(b.createdAt);
 
+// The loads of the event list (fetchEvents and refreshEvents alike): a late, older answer is dropped.
+const eventLoads = loadOrder();
+
 export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
   events: [],
   eventsProjectId: null,
   eventsFailed: false,
 
   fetchEvents: async (projectId) => {
+    const load = eventLoads.start();
     // Switching project: drop the old project's events at once instead of showing them under the new one.
     set((state) => ({
       eventsProjectId: projectId,
@@ -53,9 +58,11 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
       const events = await eventsApi.listEvents(projectId);
       // The user may have picked another project while this was loading: ignore the late answer.
       if (get().eventsProjectId !== projectId) return;
+      // A newer load of it (A → B → A, or a refresh) already answered: this one is older.
+      if (!eventLoads.show(load)) return;
       set({ events });
     } catch (error) {
-      if (get().eventsProjectId !== projectId) return;
+      if (get().eventsProjectId !== projectId || eventLoads.outdated(load)) return;
       set({ eventsFailed: true });
       toast.error("Couldn't load the events", {
         description: messageOf(error, 'Something went wrong. Try again.'),
@@ -75,10 +82,13 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
     if (!projectId) return true;
     if (savesInFlight()) return false;
     const savesAtStart = savesStarted();
+    const load = eventLoads.start();
     try {
       const events = await eventsApi.listEvents(projectId);
       if (get().eventsProjectId !== projectId) return true;
       if (savesStarted() !== savesAtStart) return false;
+      // A newer load already answered (a refresh, or opening the project again): this is older.
+      if (!eventLoads.show(load)) return true;
       set({ events, eventsFailed: false });
       return true;
     } catch (error) {

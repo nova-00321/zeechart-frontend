@@ -3,6 +3,7 @@ import { ApiError } from '../../api/errors';
 import * as membersApi from '../../api/members';
 import { currentSession } from '../../api/session';
 import type { Invitation, Member, MemberRole } from '../../api/types';
+import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 import { copyLink, inviteUrl } from './invite-link';
 import type { AuthSlice } from '../auth/auth-store';
@@ -42,6 +43,9 @@ export interface MemberSlice {
 /** Projects you left from this tab: live-sync does not say "an owner removed you" for them. */
 export const leftHere = new Set<string>();
 
+// The loads of the members list (on opening it, and after a change): a late, older answer is dropped.
+const memberLoads = loadOrder();
+
 export const createMemberSlice: StateCreator<
   MemberSlice & ProjectSlice & AuthSlice,
   [],
@@ -55,6 +59,7 @@ export const createMemberSlice: StateCreator<
 
   fetchMembers: async (projectId) => {
     const asked = currentSession();
+    const load = memberLoads.start();
     try {
       // The invitations are a bonus: if only they fail, the members still show (with the ones
       // known before, for this project).
@@ -69,6 +74,8 @@ export const createMemberSlice: StateCreator<
       // dropped, so a late answer can't take the panel back to this project.
       if (currentSession() !== asked) return true;
       if (projectId !== get().selectedProjectId) return true;
+      // A newer load already answered (the list loaded again after a change): this is older.
+      if (!memberLoads.show(load)) return true;
       set({ members, invitations, membersOf: projectId });
       return true;
     } catch (error) {
