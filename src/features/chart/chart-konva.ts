@@ -1,4 +1,5 @@
 import Konva from 'konva';
+import { assertChartLibraryShape } from './chart-library-guard';
 
 // The chart (@xpyjs/gantt) paints on a Konva canvas and has no option for three things the board
 // needs: rounded corners on the links, a lag badge on a link, and a task's name on its bar (inside
@@ -466,6 +467,7 @@ export function actOnBadge(event: MouseEvent, type: 'click' | 'contextmenu'): bo
 
 /** Hook Konva. Safe to call again, and under hot reload: it wraps the saved originals each time. */
 export function installChartPatches() {
+  assertChartLibraryShape();
   patchLinks();
   patchLabels();
 }
