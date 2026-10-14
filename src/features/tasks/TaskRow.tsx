@@ -16,7 +16,7 @@ import {
   TriangleRightIcon,
   UnlockIcon,
 } from '../../components/icons/icons';
-import { durationDays, formatDay } from './task-format';
+import { formatDay, formatDuration } from './task-format';
 
 // The letter says the priority; the tint only adds to it.
 const PRIORITY_BADGE: Record<string, string> = {
@@ -278,7 +278,6 @@ function TaskRow({
   const inChart = variant === 'chart';
   const isMilestone = task.type === 'milestone';
   const isGroup = task.type === 'group';
-  const days = durationDays(task);
   const reveal = `${REVEAL} ${checked ? 'opacity-100' : ''}`;
 
   const row = (
@@ -424,7 +423,7 @@ function TaskRow({
           } ${readOnly ? 'cursor-default' : ''}`}
           onClick={readOnly ? undefined : () => onEdit(task.id)}
         >
-          {isMilestone ? formatDay(task.startDate) : `${days}d`}
+          {isMilestone ? formatDay(task.startDate) : formatDuration(task)}
         </button>
       </Tooltip>
       {/* A narrow row gives the name the room of the progress. */}
