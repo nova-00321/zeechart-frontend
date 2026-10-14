@@ -6,6 +6,7 @@ import * as tasksApi from '../../api/tasks';
 import type { TaskPriority, TaskType } from '../../api/task-options';
 import type { CreateTaskDto, Dependency, Task, UpdateTaskDto } from '../../api/types';
 import type { LoadStatus } from '../projects';
+import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 
 /** The new dates of a task that was moved or resized on the chart ("YYYY-MM-DD"). */
@@ -26,6 +27,11 @@ export interface TaskSlice {
    */
   checkedTaskIds: string[];
   setCheckedTaskIds: (ids: string[]) => void;
+  /**
+   * Uncheck these tasks (deleted, say), from the selection as it is now: any checked while they
+   * were being deleted stay checked.
+   */
+  uncheckTasks: (ids: string[]) => void;
   /** State of the task list request. Failures are reported with a toast. */
   tasksStatus: LoadStatus;
   taskCreating: boolean;
@@ -141,6 +147,19 @@ const saveCounter = new Map<string, number>();
 // Counts the drags. A reload that began before the latest drag must not put its answer over the
 // dates that drag has already drawn.
 let moveCount = 0;
+// The loads of the task list (fetchTasks and refreshTasks alike): a late, older answer is dropped.
+const taskLoads = loadOrder();
+
+/**
+ * Another add, or a change of several tasks, is still being saved: this one waits for nothing and
+ * is not done, so say so (two at once could each undo the other's change).
+ */
+const refusedWhileBusy = <T>(result: T): T => {
+  toast.info('Wait for the last change to finish', {
+    description: 'Another change of the tasks is still being saved. Try again in a moment.',
+  });
+  return result;
+};
 
 /** Tasks this tab deleted: their Edit dialog closes without "This task was deleted". */
 export const deletedHere = new Set<string>();
@@ -165,10 +184,13 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
   tasksBusy: false,
   checkedTaskIds: [],
   setCheckedTaskIds: (ids) => set({ checkedTaskIds: ids }),
+  uncheckTasks: (ids) =>
+    set((state) => ({ checkedTaskIds: state.checkedTaskIds.filter((id) => !ids.includes(id)) })),
 
   fetchTasks: async (projectId) => {
     // React StrictMode runs effects twice in development; don't send two requests.
     if (get().tasksStatus === 'loading' && get().tasksProjectId === projectId) return;
+    const load = taskLoads.start();
     // Switching project: drop the old project's tasks at once instead of showing them under the new one.
     set((state) => ({
       tasksProjectId: projectId,
@@ -188,9 +210,11 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       ]);
       // The user may have picked another project while this was loading: ignore the late answer.
       if (get().tasksProjectId !== projectId) return;
+      // A newer load of it (A → B → A, or a refresh) already answered: this one is older.
+      if (!taskLoads.show(load)) return;
       set({ tasks, dependencies, tasksStatus: 'ready' });
     } catch (error) {
-      if (get().tasksProjectId !== projectId) return;
+      if (get().tasksProjectId !== projectId || taskLoads.outdated(load)) return;
       set({ tasksStatus: 'error' });
       toast.error("Couldn't load the tasks", {
         description: messageOf(error, 'Something went wrong. Try again.'),
@@ -215,7 +239,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     }),
 
   createTask: async (input) => {
-    if (get().taskCreating) return null;
+    if (get().taskCreating) return refusedWhileBusy(null);
     set({ taskCreating: true });
     try {
       const task = await tasksApi.createTask(input);
@@ -264,6 +288,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     // A save of this tab out now, or started while loading, may make the answer out of date.
     if (options?.unlessSaving && savesInFlight()) return false;
     const savesAtStart = savesStarted();
+    const load = taskLoads.start();
     try {
       const [tasks, dependencies] = await Promise.all([
         tasksApi.listTasks(projectId),
@@ -279,6 +304,10 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
         await savesDone();
         return get().refreshTasks({ again: true });
       }
+      // A newer load already answered (a refresh, or opening the project again): this is older.
+      if (!taskLoads.show(load)) return true;
+      // Newer than a load still on its way, it is what that one would show: no longer loading.
+      if (get().tasksStatus === 'loading') set({ tasksStatus: 'ready' });
       // The server agrees with what is shown (the usual case after a drag): change nothing.
       const state = get();
       if (sameTasks(state.tasks, tasks) && sameLinks(state.dependencies, dependencies)) return true;
@@ -546,7 +575,8 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
   duplicateTask: async (id) => {
     const { tasks, tasksProjectId, tasksBusy } = get();
     const root = tasks.find((task) => task.id === id);
-    if (tasksBusy || !root || !tasksProjectId) return false;
+    if (!root || !tasksProjectId) return false;
+    if (tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
     // Parents are created before their children, so the copies can point at the new parent ids.
     const copyTree = async (
@@ -596,7 +626,8 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
   releaseGroup: async (id) => {
     const { tasks, tasksProjectId, tasksBusy } = get();
     const group = tasks.find((task) => task.id === id);
-    if (tasksBusy || !group || group.type !== 'group' || !tasksProjectId) return false;
+    if (!group || group.type !== 'group' || !tasksProjectId) return false;
+    if (tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
     try {
       for (const child of tasks.filter((task) => task.parentId === id)) {
@@ -630,7 +661,8 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
   },
 
   deleteTasks: async (ids) => {
-    if (get().tasksBusy || ids.length === 0) return false;
+    if (ids.length === 0) return false;
+    if (get().tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
     const insideGroup = ids.some((id) => get().tasks.find((task) => task.id === id)?.parentId);
     // One after the other: each delete fits the group the task was in to what is left, and two
@@ -682,7 +714,8 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
   },
 
   setTasksPriority: async (ids, priority) => {
-    if (get().tasksBusy || ids.length === 0) return false;
+    if (ids.length === 0) return false;
+    if (get().tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
     const results = await Promise.allSettled(
       ids.map((id) => tasksApi.updateTask(id, { priority })),
@@ -722,7 +755,8 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     };
     const members = tasks.filter((task) => picked.has(task.id) && !hasPickedAncestor(task));
     const first = members[0];
-    if (tasksBusy || !first || !tasksProjectId) return false;
+    if (!first || !tasksProjectId) return false;
+    if (tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
     // Once the group exists, a retry would make a second one: resolve true from then on (the
     // dialog closes), even when moving the tasks into it, or the reload, failed.

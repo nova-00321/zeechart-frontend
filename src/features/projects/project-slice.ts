@@ -4,6 +4,7 @@ import { currentSession } from '../../api/session';
 import { ApiError, ConflictError } from '../../api/errors';
 import * as projectsApi from '../../api/projects';
 import type { Project } from '../../api/types';
+import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -47,6 +48,10 @@ function messageOf(error: unknown, fallback: string): string {
   return fallback;
 }
 
+// The loads of the project list (on start, after a change, after another tab's): a late, older answer
+// is dropped. An older list could otherwise lack a project just made, and leave it.
+const projectLoads = loadOrder();
+
 export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
   /**
    * The list, quietly. `savesAtStart`: dropped (false) when a save of this tab began while it
@@ -55,12 +60,17 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
   const load = async (savesAtStart: number | null): Promise<boolean> => {
     try {
       const asked = currentSession();
+      const order = projectLoads.start();
       const projects = await projectsApi.listProjects();
       // Signed out (or in as someone else) meanwhile: not this account's list.
       if (currentSession() !== asked) return true;
       if (savesAtStart !== null && savesStarted() !== savesAtStart) return false;
+      // A newer load already answered: this list is older.
+      if (!projectLoads.show(order)) return true;
       set((state) => ({
         projects,
+        // Newer than the first load still on its way, it is what that one would show.
+        ...(state.status === 'loading' ? { status: 'ready' as const } : {}),
         selectedProjectId: projects.some((project) => project.id === state.selectedProjectId)
           ? state.selectedProjectId
           : null,
@@ -117,10 +127,13 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
       if (get().status === 'loading') return;
       set({ status: 'loading' });
       const asked = currentSession();
+      const order = projectLoads.start();
       try {
         const projects = await projectsApi.listProjects();
         // Signed out (or in as someone else) meanwhile: not this account's list.
         if (currentSession() !== asked) return;
+        // A newer load already answered: this list is older.
+        if (!projectLoads.show(order)) return;
         set((state) => ({
           projects,
           status: 'ready',
@@ -130,7 +143,7 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
         }));
       } catch (error) {
         // Signed out meanwhile (a 401 ends the session first): nothing to say about this list.
-        if (currentSession() !== asked) return;
+        if (currentSession() !== asked || projectLoads.outdated(order)) return;
         set({ status: 'error' });
         toast.error("Couldn't load projects", {
           description: messageOf(error, 'Something went wrong. Try again.'),
