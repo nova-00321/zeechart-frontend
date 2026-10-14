@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-// Narrow on purpose: this project has no broader test setup yet (no jsdom/React Testing Library),
-// so only specs that don't need a DOM belong here for now (see chart-library-guard.spec.ts).
+// Tests run in Node by default (logic: the store, the API client, formatting). A component test
+// renders into a DOM: it starts with the line `// @vitest-environment jsdom` (see README, Testing).
 export default defineConfig({
   resolve: {
     alias: {
@@ -14,6 +14,10 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'src/**/*.spec.tsx'],
+    setupFiles: ['src/test/setup.ts'],
+    // The API's address, as the app reads it (import.meta.env): tests never reach it, they answer
+    // its requests themselves (see src/test/helpers.ts).
+    env: { VITE_API_BASE_URL: 'http://api.test' },
   },
 });

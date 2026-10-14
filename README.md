@@ -75,3 +75,22 @@ export default defineConfig([
 ## npm run api:types
 
 This command only works if the backend folder sits right next to this one.
+
+## Testing
+
+`npm test` runs every test once (Vitest); CI runs it on every pull request. `npx vitest` keeps
+running and reruns what changed.
+
+- **Where:** next to the code, as `<name>.spec.ts` (logic) or `<name>.spec.tsx` (a component).
+- **Logic tests** (the store, the API client, formatting) run in Node. Node has no
+  `localStorage`: stub it with `memoryStorage()` from `src/test/helpers.ts` before loading
+  modules that read it.
+- **Component tests** render with React Testing Library into a DOM: start the file with
+  `// @vitest-environment jsdom`, and click with `@testing-library/user-event`. Each test's page is
+  taken down after it (`src/test/setup.ts`).
+- **The server** is never reached: `answerRequests()` (`src/test/helpers.ts`) replaces `fetch` and
+  records what the app sent. Call it before the API client is loaded (openapi-fetch keeps the
+  `fetch` it finds then); see `src/api/row-versions.spec.ts`.
+- **What to test** (team rule): a change to data gets a test of the normal case and of its main
+  failure (refused, conflict, not found); anything two people (or two answers) can do at once gets
+  a test of that race. A test should fail when the behaviour it covers is broken: check that once.
