@@ -4,12 +4,12 @@ import { forgetVersions } from '../../api/row-versions';
 import { getToken, onSessionExpired, setToken } from '../../api/session';
 import type { AuthUser, SignInDto, SignUpDto } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
-import { toast } from '../../store/toast-store';
+import { toast, useToastStore } from '../../store/toast-store';
 
 // Signing in, up and out (#50). The token lives in api/session.ts; who is signed in lives in the
-// store (auth-store.ts). Signing out also forgets everything of the account on screen (projects,
-// tasks, events, members, invitations, the row versions known, its switches), so the next person to
-// sign in on this browser never sees them; loads still on their way drop their answers (see
+// store (auth-store.ts). Signing out puts the whole store back as it starts (and forgets the row
+// versions known), so the next person to sign in on this browser sees nothing of the last one: no
+// data, no chart settings, no busy flags. Loads still on their way drop their answers (see
 // currentSession in api/session.ts).
 
 const signedIn = (token: string, user: AuthUser) => {
@@ -62,24 +62,14 @@ export const signedOutByChoice = () => chosenSignOut;
 export function signOut(reason?: 'expired') {
   chosenSignOut = reason !== 'expired';
   setToken(null);
-  const store = useAppStore.getState();
-  store.clearTasks();
-  store.clearEvents();
-  useAppStore.setState({
-    projects: [],
-    selectedProjectId: null,
-    status: 'idle',
-    members: [],
-    membersOf: null,
-    invitations: [],
-    savingRoles: [],
-    checkedTaskIds: [],
-    // Each account starts with its own: live, and the chart unlocked.
-    liveSharing: true,
-    chartLocked: false,
-  });
+  // The whole store back as a freshly opened page has it: data, chart settings, busy flags, who is
+  // live. A list of fields kept by hand here fell behind the store, and the rest carried over.
+  useAppStore.setState(useAppStore.getInitialState(), true);
   forgetVersions();
-  store.setAuth({ user: null, authStatus: 'signedOut' });
+  // The first state read the token once, when the page opened: it says nothing about now.
+  useAppStore.getState().setAuth({ user: null, authStatus: 'signedOut' });
+  // Its messages go too: some stay until closed (an invite link to one of its projects).
+  useToastStore.setState({ toasts: [] });
   if (reason === 'expired') {
     toast.info('Your session has ended', { description: 'Sign in again to continue.' });
   }
