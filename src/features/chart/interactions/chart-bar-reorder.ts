@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { isFiller, type ChartItem } from './chart-data';
+import { isFiller, type ChartItem } from '../layout/chart-data';
 import { scrollLeftOf, scrollTopOf, scrollToPosition } from './chart-scroll';
 
 // Dragging a bar up or down puts its task in another place, like dragging its row in the list.

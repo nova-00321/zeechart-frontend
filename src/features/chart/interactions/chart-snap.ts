@@ -1,5 +1,5 @@
-import type { Task } from '../../api/types';
-import { addDaysIso, leftOfDay } from './chart-axis';
+import type { Task } from '../../../api/types';
+import { addDaysIso, leftOfDay } from '../layout/chart-axis';
 
 // Snapping a dragged bar to the other tasks' edges. While a bar is moved or resized, the edge being
 // dragged is compared with every other task's start and end; when it comes within a few pixels of

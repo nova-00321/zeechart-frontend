@@ -1,6 +1,6 @@
-import type { Task } from '../../api/types';
-import { toIsoDate } from '../../components/ui/calendar';
-import { buildTaskTree, type TaskNode } from '../tasks';
+import type { Task } from '../../../api/types';
+import { toIsoDate } from '../../../components/ui/calendar';
+import { buildTaskTree, type TaskNode } from '../../tasks';
 
 /** One row of the chart, in the shape @xpyjs/gantt reads (see the `fields` option in ChartBoard). */
 export interface ChartItem {

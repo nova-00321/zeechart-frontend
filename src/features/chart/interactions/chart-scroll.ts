@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { daysBetween } from './chart-view';
+import { daysBetween } from '../layout/chart-view';
 
 // Scrolling the chart by code. The library has no public API for a pixel position, so this reaches
 // into the pieces it keeps inside its instance (the scrollbar, the time axis and the Konva stage).

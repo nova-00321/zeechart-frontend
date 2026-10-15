@@ -15,7 +15,7 @@ import {
   TodayIcon,
   ZoomInIcon,
 } from '../../components/icons/icons';
-import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './chart-view';
+import { effectiveRange, GRANULARITY_LABEL, type Granularity } from './layout/chart-view';
 import { LiveMembers, ownsSelected } from '../live-sync';
 import { MembersPanel } from '../members';
 import { RevisionPanel, UndoRedo } from '../revisions';

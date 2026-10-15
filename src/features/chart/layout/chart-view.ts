@@ -1,7 +1,7 @@
 import type { IOptions } from '@xpyjs/gantt-react';
-import type { ProjectEvent, Task } from '../../api/types';
-import { toIsoDate } from '../../components/ui/calendar';
-import { DEFAULT_ZOOM, type DateSpan } from './chart-view-slice';
+import type { ProjectEvent, Task } from '../../../api/types';
+import { toIsoDate } from '../../../components/ui/calendar';
+import { DEFAULT_ZOOM, type DateSpan } from '../chart-view-slice';
 import { chartRange } from './chart-data';
 
 // The timeline's zoom. The toolbar slider is 0 to 100; here it becomes the width of a day in

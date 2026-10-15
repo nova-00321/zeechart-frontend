@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { chartHover } from './chart-hover';
+import { chartHover } from './interactions/chart-hover';
 import { durationDays, formatDay } from '../tasks';
 
 // Shown next to the pointer while it is over a bar: name, dates and progress. It is drawn by the
