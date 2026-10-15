@@ -36,8 +36,8 @@ jobs:
         run: npm run typecheck
 
       - name: Test
-        # No test runner yet; this starts running as soon as a "test" script exists.
-        run: npm test --if-present
+        # Vitest: logic tests in Node, component tests in jsdom (see README, Testing).
+        run: npm test
 
       - name: Build
         run: npm run build
