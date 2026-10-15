@@ -7,11 +7,14 @@ import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/ibm-plex-sans/700.css';
 import '../theme/index.css';
 import App from './App.tsx';
+import { reloadOnStaleChunks } from './stale-chunks';
 import { applyStoredTheme } from '../features/theme';
 import { useAppStore } from '../store/app-store';
 
 // The remembered Light / Dark choice, before anything is drawn (no flash of the other theme).
 applyStoredTheme();
+// A page whose code was replaced by a newer release since this tab opened: load the new release.
+reloadOnStaleChunks();
 // A stored sign-in is checked with the server once, on start (not in an effect: React runs those twice
 // in development).
 void useAppStore.getState().restoreSession();

@@ -1,0 +1,6 @@
+# Cloudflare Pages response headers (#63).
+# Built files carry a hash of their content in their name, so a changed file gets a new name: they
+# can be kept for a year. index.html is not here: it keeps the default (checked on every visit), so
+# a new release is picked up at once.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
