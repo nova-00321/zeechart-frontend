@@ -156,39 +156,11 @@ export interface paths {
     delete: operations['Projects_remove'];
     options?: never;
     head?: never;
+    /**
+     * Rename it, change its description, or archive and reopen it (`archived`). An archived project
+     *     is read-only for editors until an owner reopens it (see project-access.ts).
+     */
     patch: operations['Projects_update'];
-    trace?: never;
-  };
-  '/projects/{id}/archive': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['Projects_archive'];
-    trace?: never;
-  };
-  '/projects/{id}/reopen': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['Projects_reopen'];
     trace?: never;
   };
   '/projects/{id}/members': {
@@ -333,9 +305,9 @@ export interface paths {
       cookie?: never;
     };
     /** Flat list for a project; the client builds the tree from parentId. */
-    get: operations['Task_findByProject'];
+    get: operations['Tasks_findByProject'];
     put?: never;
-    post: operations['Task_create'];
+    post: operations['Tasks_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -353,28 +325,11 @@ export interface paths {
     put?: never;
     post?: never;
     /** Sub-tasks of a deleted group are kept and become top-level. */
-    delete: operations['Task_remove'];
+    delete: operations['Tasks_remove'];
     options?: never;
     head?: never;
     /** Change any of name, description, dates, progress, priority and color. */
-    patch: operations['Task_update'];
-    trace?: never;
-  };
-  '/tasks/{id}/parent': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Move a task under a group, or send { "parentId": null } to make it top-level. */
-    patch: operations['Task_setParent'];
+    patch: operations['Tasks_update'];
     trace?: never;
   };
   '/tasks/{id}/move': {
@@ -392,9 +347,11 @@ export interface paths {
     head?: never;
     /**
      * Put a task at a place in the list: under a group (or at the top level, with null) and at an
-     *     index among the tasks there. The tasks of that level are numbered again to keep that order.
+     *     index among the tasks there (past the end: last). The tasks of that level are numbered again to
+     *     keep that order. The one way to change a task's group: dropped on a plain task, that task
+     *     becomes a group holding it; a milestone holds nothing.
      */
-    patch: operations['Task_move'];
+    patch: operations['Tasks_move'];
     trace?: never;
   };
   '/tasks/{id}/type': {
@@ -410,7 +367,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch: operations['Task_changeType'];
+    patch: operations['Tasks_changeType'];
     trace?: never;
   };
   '/dependencies': {
@@ -421,10 +378,10 @@ export interface paths {
       cookie?: never;
     };
     /** Every link between the tasks of a project. */
-    get: operations['Dependency_findByProject'];
+    get: operations['Dependencies_findByProject'];
     put?: never;
     /** Make `toTaskId` come after `fromTaskId`. Rejects self links, duplicates and cycles; moves the successor later if it is too early. */
-    post: operations['Dependency_create'];
+    post: operations['Dependencies_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -441,11 +398,11 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    delete: operations['Dependency_remove'];
+    delete: operations['Dependencies_remove'];
     options?: never;
     head?: never;
     /** Change the type and/or the lag of a link. */
-    patch: operations['Dependency_update'];
+    patch: operations['Dependencies_update'];
     trace?: never;
   };
   '/projects/{id}/revisions': {
@@ -489,7 +446,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/projects/{id}/undo': {
+  '/projects/{id}/undo-state': {
     parameters: {
       query?: never;
       header?: never;
@@ -498,6 +455,27 @@ export interface paths {
     };
     /** What Undo and Redo would do now (null: nothing), for the buttons. */
     get: operations['Undo_state'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/projects/{id}/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The same as GET undo-state, under its old name (#57: it read like the action, POST undo). Kept
+     *     until the frontend asks for undo-state; then removed.
+     * @deprecated
+     */
+    get: operations['Undo_oldState'];
     put?: never;
     /**
      * Undo your last change here (from any tab or device). 409 when there is none, or when someone
@@ -887,7 +865,7 @@ export interface components {
       /** Format: date-time */
       joinedAt: string;
     };
-    ChangeRoleDto: {
+    UpdateMemberDto: {
       role: components['schemas']['MemberRole'];
     };
     InvitationDto: {
@@ -906,7 +884,7 @@ export interface components {
        */
       expiresAt: string;
     };
-    AddMemberDto: {
+    CreateInvitationDto: {
       /**
        * @description Their role; editor when left out.
        * @default editor
@@ -952,7 +930,7 @@ export interface components {
       /** @description They were in it already: nothing changed, and the link was left for the person it is for. */
       alreadyMember: boolean;
     };
-    TaskDto: {
+    CreateTaskDto: {
       name: string;
       description?: string;
       /**
@@ -979,7 +957,10 @@ export interface components {
       priority?: 'low' | 'medium' | 'high';
       /** @description A hex color such as "#2a78d6". */
       color: string;
-      /** @description Position among the project's tasks. Defaults to the end of the list. */
+      /**
+       * @description Its place in its level (the group's tasks, or the top level): 1 first, the tasks from there
+       *     moved down. Past the end, or none: the last. Every level is numbered 1, 2, 3... (#57).
+       */
       order?: number;
       /** Format: uuid */
       projectId: string;
@@ -1012,13 +993,6 @@ export interface components {
       /** @description A hex color such as "#2a78d6". */
       color?: string;
     };
-    SetParentDto: {
-      /**
-       * Format: uuid
-       * @description Id of the group to move the task under, or null to make it top-level.
-       */
-      parentId: string | null;
-    };
     MoveTaskDto: {
       /**
        * Format: uuid
@@ -1028,7 +1002,7 @@ export interface components {
       /** @description Its place among the tasks of that group (or of the top level), counting from 0. */
       index: number;
     };
-    ChangeTypeDto: {
+    ChangeTaskTypeDto: {
       /** @enum {string} */
       type: 'group' | 'task' | 'milestone';
     };
@@ -1053,7 +1027,7 @@ export interface components {
       fromTask: components['schemas']['Task'];
       toTask: components['schemas']['Task'];
     };
-    DependencyDto: {
+    CreateDependencyDto: {
       lagDays?: number;
       /**
        * Format: uuid
@@ -1161,7 +1135,7 @@ export interface components {
       tasks: number;
       events: number;
     };
-    StarVersionDto: {
+    UpdateVersionDto: {
       starred: boolean;
     };
     RestoreVersionResultDto: {
@@ -1475,7 +1449,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      200: {
+      204: {
         headers: {
           [name: string]: unknown;
         };
@@ -1509,72 +1483,6 @@ export interface operations {
         'application/json': components['schemas']['UpdateProjectDto'];
       };
     };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MyProjectDto'];
-        };
-      };
-      /** @description Someone else changed the same fields since that version: nothing was saved */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ConflictErrorDto'];
-        };
-      };
-    };
-  };
-  Projects_archive: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
-        'If-Match'?: string;
-      };
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MyProjectDto'];
-        };
-      };
-      /** @description Someone else changed the same fields since that version: nothing was saved */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ConflictErrorDto'];
-        };
-      };
-    };
-  };
-  Projects_reopen: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
-        'If-Match'?: string;
-      };
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
     responses: {
       200: {
         headers: {
@@ -1646,7 +1554,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['ChangeRoleDto'];
+        'application/json': components['schemas']['UpdateMemberDto'];
       };
     };
     responses: {
@@ -1692,7 +1600,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['AddMemberDto'];
+        'application/json': components['schemas']['CreateInvitationDto'];
       };
     };
     responses: {
@@ -1792,7 +1700,7 @@ export interface operations {
       };
     };
   };
-  Task_findByProject: {
+  Tasks_findByProject: {
     parameters: {
       query: {
         projectId: string;
@@ -1813,7 +1721,7 @@ export interface operations {
       };
     };
   };
-  Task_create: {
+  Tasks_create: {
     parameters: {
       query?: never;
       header?: never;
@@ -1822,7 +1730,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['TaskDto'];
+        'application/json': components['schemas']['CreateTaskDto'];
       };
     };
     responses: {
@@ -1839,7 +1747,7 @@ export interface operations {
       };
     };
   };
-  Task_remove: {
+  Tasks_remove: {
     parameters: {
       query?: never;
       header?: {
@@ -1870,7 +1778,7 @@ export interface operations {
       };
     };
   };
-  Task_update: {
+  Tasks_update: {
     parameters: {
       query?: never;
       header?: {
@@ -1910,47 +1818,7 @@ export interface operations {
       };
     };
   };
-  Task_setParent: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
-        'If-Match'?: string;
-      };
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SetParentDto'];
-      };
-    };
-    responses: {
-      /** @description The Task, with every row the write changed */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Task'] & {
-            changes?: components['schemas']['RowChangesDto'];
-          };
-        };
-      };
-      /** @description Someone else changed the same fields since that version: nothing was saved */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ConflictErrorDto'];
-        };
-      };
-    };
-  };
-  Task_move: {
+  Tasks_move: {
     parameters: {
       query?: never;
       header?: {
@@ -1990,7 +1858,7 @@ export interface operations {
       };
     };
   };
-  Task_changeType: {
+  Tasks_changeType: {
     parameters: {
       query?: never;
       header?: {
@@ -2004,7 +1872,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['ChangeTypeDto'];
+        'application/json': components['schemas']['ChangeTaskTypeDto'];
       };
     };
     responses: {
@@ -2030,7 +1898,7 @@ export interface operations {
       };
     };
   };
-  Dependency_findByProject: {
+  Dependencies_findByProject: {
     parameters: {
       query: {
         projectId: string;
@@ -2051,7 +1919,7 @@ export interface operations {
       };
     };
   };
-  Dependency_create: {
+  Dependencies_create: {
     parameters: {
       query?: never;
       header?: never;
@@ -2060,7 +1928,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['DependencyDto'];
+        'application/json': components['schemas']['CreateDependencyDto'];
       };
     };
     responses: {
@@ -2077,7 +1945,7 @@ export interface operations {
       };
     };
   };
-  Dependency_remove: {
+  Dependencies_remove: {
     parameters: {
       query?: never;
       header?: {
@@ -2108,7 +1976,7 @@ export interface operations {
       };
     };
   };
-  Dependency_update: {
+  Dependencies_update: {
     parameters: {
       query?: never;
       header?: {
@@ -2185,7 +2053,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      201: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -2196,6 +2064,27 @@ export interface operations {
     };
   };
   Undo_state: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStateDto'];
+        };
+      };
+    };
+  };
+  Undo_oldState: {
     parameters: {
       query?: never;
       header?: never;
@@ -2227,7 +2116,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      201: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -2248,7 +2137,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      201: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -2347,7 +2236,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['StarVersionDto'];
+        'application/json': components['schemas']['UpdateVersionDto'];
       };
     };
     responses: {
@@ -2393,7 +2282,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      201: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
