@@ -4,11 +4,11 @@ import { CLIENT_ID, onSaveDone, savesInFlight } from '../../api/client';
 import { currentSession, getToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
-import type { LiveMember } from '../chart/chart-view-slice';
-import { leftHere } from '../members/member-slice';
-import { deletedHere } from '../projects/project-slice';
+import { leftHere } from '../members';
+import { deletedHere } from '../projects';
 import { anchorAt, type CursorAnchor } from './cursor-anchors';
 import { CURSOR_AREA, liveCursors, type LiveCursor } from './live-cursors';
+import type { LiveMember } from './live-sync-slice';
 import { sharingOn } from './sharing';
 
 // Live project sync: when someone else saves a change to the project on screen, the server says so

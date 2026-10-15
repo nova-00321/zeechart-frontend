@@ -65,6 +65,7 @@ describe('signOut', () => {
       taskCreating: true,
       tasksBusy: true,
       liveMembers: [{ id: 'm1', userId: 'u1', name: 'Someone else' }],
+      liveSharing: false,
     });
 
     signOut();
@@ -83,6 +84,7 @@ describe('signOut', () => {
       taskCreating: false,
       tasksBusy: false,
       liveMembers: [],
+      liveSharing: true,
     });
   });
 
