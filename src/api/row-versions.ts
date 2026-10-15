@@ -50,8 +50,7 @@ export async function withBaseVersions<T>(
 }
 
 /** The row a save is about: `/tasks/<id>`, `/events/<id>/…`, `/projects/<id>`, … */
-const ROW =
-  /\/(tasks|events|dependencies|projects)\/([0-9a-f-]{36})(?:\/(parent|move|type|archive|reopen))?$/i;
+const ROW = /\/(tasks|events|dependencies|projects)\/([0-9a-f-]{36})(?:\/(move|type))?$/i;
 
 /** Remembers the version of every row in an answer (a row, or a list of rows). */
 function remember(body: unknown) {

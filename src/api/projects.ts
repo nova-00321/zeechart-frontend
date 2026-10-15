@@ -48,26 +48,25 @@ export async function renameProject(id: string, name: string): Promise<Project> 
   return data;
 }
 
-/** PATCH /projects/:id/archive: hides the project from active work; reversible with reopenProject. */
-export async function archiveProject(id: string): Promise<Project> {
+/**
+ * PATCH /projects/:id with `archived` (owners): an archived project is read-only for editors until
+ * it is reopened. The one way to archive and reopen (backend #57 removed /archive and /reopen).
+ */
+async function setArchived(id: string, archived: boolean, fallback: string): Promise<Project> {
   const { data, error, response } = await request(() =>
-    api.PATCH('/projects/{id}/archive', { params: { path: { id } } }),
+    api.PATCH('/projects/{id}', { params: { path: { id } }, body: { archived } }),
   );
-  if (data === undefined)
-    throw projectFailure(response.status, error, "Couldn't archive the project.");
+  if (data === undefined) throw projectFailure(response.status, error, fallback);
   return data;
 }
 
-export async function reopenProject(id: string): Promise<Project> {
-  const { data, error, response } = await request(() =>
-    api.PATCH('/projects/{id}/reopen', { params: { path: { id } } }),
-  );
-  if (data === undefined)
-    throw projectFailure(response.status, error, "Couldn't reopen the project.");
-  return data;
-}
+/** Hides the project from active work; reversible with reopenProject. */
+export const archiveProject = (id: string) =>
+  setArchived(id, true, "Couldn't archive the project.");
 
-/** DELETE /projects/:id. Permanent. The backend answers 200 with no body, so success is `response.ok`. */
+export const reopenProject = (id: string) => setArchived(id, false, "Couldn't reopen the project.");
+
+/** DELETE /projects/:id. Permanent. No body in the answer (204), so success is `response.ok`. */
 export async function deleteProject(id: string): Promise<void> {
   const { error, response } = await request(() =>
     api.DELETE('/projects/{id}', { params: { path: { id } } }),
