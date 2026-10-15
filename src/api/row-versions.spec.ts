@@ -65,6 +65,60 @@ describe('a save says which version it was made from', () => {
   });
 });
 
+// Backend #57 removed /projects/:id/archive, /reopen and /tasks/:id/parent: archiving is a PATCH
+// of the project, and a task changes group only through /move. Both still say their version.
+describe('the one route for each change (backend #57)', () => {
+  const project = (version: number, archived: boolean) => ({
+    id: PROJECT,
+    name: 'Launch',
+    archived,
+    version,
+  });
+
+  it('archives and reopens with PATCH /projects/:id { archived }, with the version seen', async () => {
+    const projects = await import('./projects');
+    // Each answer is one version newer than the one the save was made from.
+    respond = (request) =>
+      json(
+        project(Number(request.ifMatch ?? 0) + 1, (request.body as { archived: boolean }).archived),
+      );
+
+    await projects.archiveProject(PROJECT);
+    await projects.reopenProject(PROJECT);
+
+    expect(sent).toEqual([
+      expect.objectContaining({
+        method: 'PATCH',
+        path: `/projects/${PROJECT}`,
+        body: { archived: true },
+        ifMatch: null,
+      }),
+      expect.objectContaining({
+        method: 'PATCH',
+        path: `/projects/${PROJECT}`,
+        body: { archived: false },
+        ifMatch: '1',
+      }),
+    ]);
+  });
+
+  it('moves a task into a group with /move, with the version seen', async () => {
+    const GROUP = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    await tasks.listTasks(PROJECT);
+
+    await tasks.moveTask(TASK, GROUP, 0);
+
+    expect(saves()).toEqual([
+      expect.objectContaining({
+        method: 'PATCH',
+        path: `/tasks/${TASK}/move`,
+        body: { parentId: GROUP, index: 0 },
+        ifMatch: '3',
+      }),
+    ]);
+  });
+});
+
 describe('a save refused because someone else changed it', () => {
   const refused = () =>
     json(

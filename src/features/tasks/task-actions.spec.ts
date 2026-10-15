@@ -262,7 +262,7 @@ describe('groupTasks', () => {
       }),
     ]);
     api.createTask.mockResolvedValue(task('G', { type: 'group' }));
-    api.setTaskParent.mockResolvedValue(task('x'));
+    api.moveTask.mockResolvedValue(task('x'));
     api.listTasks.mockResolvedValue([task('reloaded')]);
 
     expect(await store.getState().groupTasks(['C', 'B'], 'Phase 1')).toBe(true);
@@ -276,9 +276,10 @@ describe('groupTasks', () => {
       startDate: '2026-09-20',
       endDate: '2026-11-15',
     });
-    expect(api.setTaskParent.mock.calls.map(([id, parent]) => [id, parent]).sort()).toEqual([
-      ['B', 'G'],
-      ['C', 'G'],
+    // One after another, in the order the list shows them, so they keep it inside the group.
+    expect(api.moveTask.mock.calls).toEqual([
+      ['B', 'G', 0],
+      ['C', 'G', 1],
     ]);
     // Several tasks changed: the list is the server's.
     expect(store.getState().tasks.map((t) => t.id)).toEqual(['reloaded']);
@@ -293,23 +294,51 @@ describe('groupTasks', () => {
       task('B'),
     ]);
     api.createTask.mockResolvedValue(task('G', { type: 'group' }));
-    api.setTaskParent.mockResolvedValue(task('x'));
+    api.moveTask.mockResolvedValue(task('x'));
     api.listTasks.mockResolvedValue([]);
 
     await store.getState().groupTasks(['G1', 'A', 'B'], 'Phase');
 
-    expect(api.setTaskParent.mock.calls.map(([id]) => id).sort()).toEqual(['B', 'G1']);
+    expect(api.moveTask.mock.calls).toEqual([
+      ['G1', 'G', 0],
+      ['B', 'G', 1],
+    ]);
+  });
+
+  it('keeps the order the list shows: a picked task inside a group comes after that group', async () => {
+    const store = makeStore([
+      task('G1', { type: 'group', order: 1 }),
+      task('B', { order: 2 }),
+      task('A', { parentId: 'G1' }),
+    ]);
+    api.createTask.mockResolvedValue(task('G', { type: 'group' }));
+    api.moveTask.mockResolvedValue(task('x'));
+    api.listTasks.mockResolvedValue([]);
+
+    // Shown as 1 G1, 1.1 A, 2 B: A goes in before B, though it comes last in the store.
+    await store.getState().groupTasks(['B', 'A'], 'Phase');
+
+    expect(api.moveTask.mock.calls).toEqual([
+      ['A', 'G', 0],
+      ['B', 'G', 1],
+    ]);
   });
 
   it('once the group exists, says it is done even if a task could not be moved in (no second group on retry)', async () => {
-    const store = makeStore([task('A'), task('B')]);
+    const store = makeStore([task('A'), task('B'), task('C')]);
     api.createTask.mockResolvedValue(task('G', { type: 'group' }));
-    api.setTaskParent
-      .mockResolvedValueOnce(task('A'))
-      .mockRejectedValueOnce(new ApiError('Task not found', 404));
+    api.moveTask
+      .mockRejectedValueOnce(new ApiError('Task not found', 404))
+      .mockResolvedValue(task('x'));
     api.listTasks.mockResolvedValue([]);
 
-    expect(await store.getState().groupTasks(['A', 'B'], 'Phase')).toBe(true);
+    expect(await store.getState().groupTasks(['A', 'B', 'C'], 'Phase')).toBe(true);
+    // The rest still go in, from the first place.
+    expect(api.moveTask.mock.calls).toEqual([
+      ['A', 'G', 0],
+      ['B', 'G', 0],
+      ['C', 'G', 1],
+    ]);
     expect(toasts()).toEqual(["error: Couldn't move every task into the group"]);
   });
 
@@ -318,7 +347,7 @@ describe('groupTasks', () => {
     api.createTask.mockRejectedValue(new ApiError('Name too long', 400));
 
     expect(await store.getState().groupTasks(['A'], 'x'.repeat(300))).toBe(false);
-    expect(api.setTaskParent).not.toHaveBeenCalled();
+    expect(api.moveTask).not.toHaveBeenCalled();
     expect(toasts()).toEqual(["error: Couldn't create the group"]);
   });
 });
@@ -786,25 +815,28 @@ describe('duplicateTask', () => {
 });
 
 describe('releaseGroup', () => {
-  it("moves the group's tasks up to its level, deletes it, and drops its links", async () => {
+  it("moves the group's tasks to where it was, in their order, deletes it, and drops its links", async () => {
     const store = makeStore(
       [
         task('Top', { type: 'group' }),
-        task('G', { type: 'group', parentId: 'Top' }),
-        task('A', { parentId: 'G' }),
-        task('B', { parentId: 'G' }),
+        task('S2', { parentId: 'Top', order: 3 }),
+        task('G', { type: 'group', parentId: 'Top', order: 2 }),
+        task('S1', { parentId: 'Top', order: 1 }),
+        task('A', { parentId: 'G', order: 2 }),
+        task('B', { parentId: 'G', order: 1 }),
       ],
       [link('L1', 'G', 'Top'), link('L2', 'A', 'B')],
     );
-    api.setTaskParent.mockResolvedValue(task('x'));
+    api.moveTask.mockResolvedValue(task('x'));
     api.deleteTask.mockResolvedValue(undefined);
     api.listTasks.mockResolvedValue([task('fresh')]);
 
     expect(await store.getState().releaseGroup('G')).toBe(true);
 
-    expect(api.setTaskParent.mock.calls).toEqual([
-      ['A', 'Top'],
-      ['B', 'Top'],
+    // G was second in Top (S1, G, S2): B and A take its place, before S2.
+    expect(api.moveTask.mock.calls).toEqual([
+      ['B', 'Top', 1],
+      ['A', 'Top', 2],
     ]);
     expect(api.deleteTask).toHaveBeenCalledWith('G');
     expect(store.getState().tasks.map((t) => t.id)).toEqual(['fresh']);
@@ -814,7 +846,7 @@ describe('releaseGroup', () => {
 
   it('when it fails half way, shows what the server has and says so', async () => {
     const store = makeStore([task('G', { type: 'group' }), task('A', { parentId: 'G' })]);
-    api.setTaskParent.mockRejectedValue(new ApiError('The server ran into a problem.', 500));
+    api.moveTask.mockRejectedValue(new ApiError('The server ran into a problem.', 500));
 
     expect(await store.getState().releaseGroup('G')).toBe(false);
 

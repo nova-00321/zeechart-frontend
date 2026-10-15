@@ -9,6 +9,7 @@ import type { LoadStatus } from '../projects';
 import { loadOrder } from '../../store/load-order';
 import { applyRows, noteDeleted, splitWritten } from '../../store/row-changes';
 import { toast } from '../../store/toast-store';
+import { buildTaskTree, type TaskNode } from './task-tree';
 
 /** The new dates of a task that was moved or resized on the chart ("YYYY-MM-DD"). */
 export interface TaskDates {
@@ -683,8 +684,14 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     if (tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
     try {
-      for (const child of tasks.filter((task) => task.parentId === id)) {
-        await tasksApi.setTaskParent(child.id, group.parentId);
+      // Its tasks take its place in its level, in their order, before it goes.
+      const at = tasks
+        .filter((task) => task.parentId === group.parentId)
+        .sort(byPlace)
+        .indexOf(group);
+      const children = tasks.filter((task) => task.parentId === id).sort(byPlace);
+      for (const [i, child] of children.entries()) {
+        await tasksApi.moveTask(child.id, group.parentId, at + i);
       }
       await tasksApi.deleteTask(id);
       noteDeleted([id]);
@@ -811,7 +818,15 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       }
       return false;
     };
-    const members = tasks.filter((task) => picked.has(task.id) && !hasPickedAncestor(task));
+    // In the order the list shows them (depth first), which they keep inside the group.
+    const shown: Task[] = [];
+    const walk = (nodes: TaskNode[]) =>
+      nodes.forEach((node) => {
+        shown.push(node.task);
+        walk(node.children);
+      });
+    walk(buildTaskTree(tasks));
+    const members = shown.filter((task) => picked.has(task.id) && !hasPickedAncestor(task));
     const first = members[0];
     if (!first || !tasksProjectId) return false;
     if (tasksBusy) return refusedWhileBusy(false);
@@ -839,9 +854,21 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
         }),
       );
       made = true;
-      const results = await Promise.allSettled(
-        members.map((task) => tasksApi.setTaskParent(task.id, group.id)),
-      );
+      // One after another, each after the ones already in (backend #57: /move is the one way to
+      // change a group). A failed one doesn't stop the rest.
+      const results: PromiseSettledResult<Awaited<ReturnType<typeof tasksApi.moveTask>>>[] = [];
+      let moved = 0;
+      for (const task of members) {
+        try {
+          results.push({
+            status: 'fulfilled',
+            value: await tasksApi.moveTask(task.id, group.id, moved),
+          });
+          moved += 1;
+        } catch (reason) {
+          results.push({ status: 'rejected', reason });
+        }
+      }
       // Several tasks changed at once: the rows each write changed (backend #75), or, when one
       // couldn't send them (or failed), the list loaded again.
       const written = [

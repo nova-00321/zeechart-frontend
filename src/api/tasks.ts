@@ -59,7 +59,6 @@ export async function updateTask(id: string, body: UpdateTaskDto): Promise<Writt
   return data as Written<Task>;
 }
 
-/** PATCH /tasks/:id/parent: move a task under a group, or pass null to make it top-level. */
 /**
  * PATCH /tasks/:id/move: put the task at `index` among the tasks of `parentId` (null: the top
  * level). The server numbers that level again, and fits the groups when the parent changed.
@@ -92,19 +91,6 @@ export async function changeTaskType(
   if (data === undefined) {
     throw new ApiError(
       failureMessage(response.status, error, "Couldn't change the task's type."),
-      response.status,
-    );
-  }
-  return data as Written<Task>;
-}
-
-export async function setTaskParent(id: string, parentId: string | null): Promise<Written<Task>> {
-  const { data, error, response } = await request(() =>
-    api.PATCH('/tasks/{id}/parent', { params: { path: { id } }, body: { parentId } }),
-  );
-  if (data === undefined) {
-    throw new ApiError(
-      failureMessage(response.status, error, "Couldn't move the task."),
       response.status,
     );
   }
