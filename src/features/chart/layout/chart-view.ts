@@ -46,6 +46,16 @@ export function pixelsPerDay(zoom: number, viewportWidth: number): number {
           ((z - DEFAULT_ZOOM) / (100 - DEFAULT_ZOOM));
 }
 
+/**
+ * The width of a day the chart is drawn with: `pixelsPerDay` to 2 significant digits (#65). Zoomed
+ * out it follows the window's width; rounded, resizing changes it only every few per cent of width
+ * (and at the default zoom or closer, never), so the chart is drawn anew only then: the chart fits
+ * its canvas to a new size by itself, while a new scale is a whole new set of options.
+ */
+export function dayWidth(zoom: number, viewportWidth: number): number {
+  return Number(pixelsPerDay(zoom, viewportWidth).toPrecision(2));
+}
+
 export interface ChartScale {
   granularity: Granularity;
   pixelsPerDay: number;
@@ -53,8 +63,8 @@ export interface ChartScale {
   scaleUnit: ScaleUnits;
 }
 
-export function scaleFor(zoom: number, viewportWidth: number): ChartScale {
-  const perDay = pixelsPerDay(zoom, viewportWidth);
+/** How the timeline counts (days, weeks, months) for a day `perDay` pixels wide (see dayWidth). */
+export function scaleFor(perDay: number): ChartScale {
   if (perDay >= DAY_FROM) {
     return {
       granularity: 'day',

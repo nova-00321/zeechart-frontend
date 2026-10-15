@@ -76,6 +76,9 @@ export function useTimelineNavigation({
       }),
     [instanceOf, viewportWidth],
   );
+  // After every zoom change, even one that leaves the (rounded) width of a day as it was: the day
+  // read above is used up then, not kept for a later resize that changes the width (#65).
+  const zoom = useAppStore((state) => state.zoom);
   useEffect(() => {
     const date = centerBeforeZoom.current;
     if (!date) return;
@@ -83,7 +86,7 @@ export function useTimelineNavigation({
     // The chart has the new scale by now; lay it out, then scroll to where that day is.
     layoutNow(instanceOf());
     scrollDateToCenter(instanceOf(), date, viewportWidth());
-  }, [pixelsPerDay, instanceOf, viewportWidth]);
+  }, [zoom, pixelsPerDay, instanceOf, viewportWidth]);
 
   const centerOnToday = useCallback(() => {
     const today = axisDateOf(instanceOf(), toIsoDate(new Date()));

@@ -11,7 +11,14 @@ import { useAppStore } from '../../store/app-store';
 import { useToastStore } from '../../store/toast-store';
 import ChartBoard from './ChartBoard';
 import { taskAtPoint } from './konva-patches/chart-konva';
-import { isEmptyGrid, scrollToX } from './interactions/chart-scroll';
+import {
+  dateInCenter,
+  isEmptyGrid,
+  scrollDateToCenter,
+  scrollToX,
+} from './interactions/chart-scroll';
+import { tableWidth } from './layout/chart-dimensions';
+import { dayWidth } from './layout/chart-view';
 
 // What the chart does, seen from outside: from what it gives the chart library (options and the 13
 // handlers) and what it shows around it. The library draws on a canvas, which jsdom doesn't have,
@@ -47,6 +54,9 @@ vi.mock('./interactions/chart-scroll', async (original) => ({
   ...(await original<object>()),
   isEmptyGrid: vi.fn(() => false),
   scrollToX: vi.fn(),
+  dateInCenter: vi.fn(),
+  scrollDateToCenter: vi.fn(),
+  layoutNow: vi.fn(),
 }));
 vi.mock('../../api/tasks');
 vi.mock('../../api/events');
@@ -104,14 +114,31 @@ const mouse = (fields: Partial<MouseEvent> = {}) =>
 const itemOf = (task: Task) => ({ id: task.id, task, children: [], outline: '1' });
 const toastTitles = () => useToastStore.getState().toasts.map((toast) => toast.title);
 
-/** The frame's height in jsdom (which lays nothing out): what the chart measures. */
+/** The frame's size in jsdom (which lays nothing out): what the chart measures. */
 let frameHeight = 0;
+let frameWidth = 0;
+/** What is watching an element's size: told when resizeFrame changes it. */
+const resizeWatchers = new Set<() => void>();
+/** The window resized: the frame has a new size, and whatever watches it hears so. */
+const resizeFrame = (width: number) =>
+  act(() => {
+    frameWidth = width;
+    resizeWatchers.forEach((watcher) => watcher());
+  });
 beforeAll(() => {
   globalThis.ResizeObserver = class {
-    observe() {}
+    private readonly watcher: () => void;
+    constructor(callback: () => void) {
+      this.watcher = () => callback();
+    }
+    observe() {
+      resizeWatchers.add(this.watcher);
+    }
     unobserve() {}
-    disconnect() {}
-  };
+    disconnect() {
+      resizeWatchers.delete(this.watcher);
+    }
+  } as never;
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.scrollIntoView ??= () => undefined;
   window.matchMedia ??= ((query: string) => ({
@@ -126,6 +153,12 @@ beforeAll(() => {
       return this.getAttribute('aria-label') === 'Timeline' ? frameHeight : 0;
     },
   });
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.getAttribute('aria-label') === 'Timeline' ? frameWidth : 0;
+    },
+  });
 });
 
 beforeEach(() => {
@@ -135,6 +168,7 @@ beforeEach(() => {
   useToastStore.setState({ toasts: [] });
   chart.props = {};
   frameHeight = 0;
+  frameWidth = 0;
   vi.mocked(eventsApi).listEvents.mockResolvedValue([]);
   vi.mocked(tasksApi).listTasks.mockReturnValue(new Promise(() => undefined));
   vi.mocked(dependenciesApi).listDependencies.mockResolvedValue([]);
@@ -405,5 +439,66 @@ describe('locking', () => {
     expect(await screen.findByRole('dialog', { name: 'Edit Task' })).toBeTruthy();
     act(() => useAppStore.getState().setChartLocked(true));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+// #65: a new options object makes the library draw the whole chart anew. Resizing the window must
+// not give it one unless the width of a day really changes (the library fits its canvas itself).
+describe('resizing the window', () => {
+  /** The width the timeline has in a frame `width` wide (the task list takes the rest). */
+  const timeline = (width: number) => width - tableWidth();
+  const options = () => chart.props.options;
+
+  it('at the default zoom: the library keeps the same options, so the chart is not drawn anew', () => {
+    frameWidth = 1600;
+    renderChart();
+    const first = options();
+    for (const width of [1500, 1400, 1200, 1000, 1800, 1600]) resizeFrame(width);
+    expect(options()).toBe(first);
+  });
+
+  it('zoomed out: new options only when the (rounded) width of a day changes', () => {
+    // A width where a few pixels more keep the same day width once rounded (most widths do).
+    const start = Array.from({ length: 200 }, (_, i) => 1500 + i).find(
+      (width) => dayWidth(0, timeline(width)) === dayWidth(0, timeline(width + 4)),
+    )!;
+    frameWidth = start;
+    renderChart();
+    act(() => useAppStore.getState().setZoom(0));
+    const wide = options();
+    resizeFrame(start + 4);
+    expect(options()).toBe(wide);
+    // Half as wide: a year still fits, with narrower days.
+    resizeFrame(800);
+    expect(options()).not.toBe(wide);
+    expect(JSON.stringify(options())).toContain(`"cellWidth":${dayWidth(0, timeline(800)) * 30.4}`);
+  });
+
+  it('events loaded again unchanged: the same options (only where the range starts counts)', () => {
+    renderChart();
+    const first = options();
+    act(() => useAppStore.setState({ events: [] }));
+    act(() => useAppStore.setState({ events: [] }));
+    expect(options()).toBe(first);
+  });
+
+  it('a zoom step that keeps the rounded day width still keeps the middle day, then forgets it', () => {
+    frameWidth = 1600;
+    // Two zoom steps whose day widths round the same (found, so the test says if there are none).
+    const width = timeline(1600);
+    const step = Array.from({ length: 99 }, (_, zoom) => zoom).find(
+      (zoom) => dayWidth(zoom, width) === dayWidth(zoom + 1, width),
+    );
+    expect(step).toBeDefined();
+    vi.mocked(dateInCenter).mockReturnValue({ day: 'the middle day' } as never);
+    renderChart();
+    act(() => useAppStore.getState().setZoom(step!));
+    vi.mocked(scrollDateToCenter).mockClear();
+
+    act(() => useAppStore.getState().setZoom(step! + 1));
+    expect(scrollDateToCenter).toHaveBeenCalledTimes(1);
+    // Later the window is resized and the day width changes: no jump back to that day.
+    resizeFrame(700);
+    expect(scrollDateToCenter).toHaveBeenCalledTimes(1);
   });
 });
