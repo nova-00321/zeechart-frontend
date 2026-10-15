@@ -35,6 +35,12 @@ const API_PATTERNS = [
 ];
 const SLICES = ['*-slice.ts', '*-store.ts'];
 
+// #72: an API module turns an answer into its data or an ApiError with call() / callNoContent()
+// (api/errors.ts), not by hand: one place decides the messages (the server's reason, a fixed text
+// per status, no server, a conflict).
+const API_BOILERPLATE_MESSAGE =
+  'Use call() or callNoContent() from ./errors: they read the answer and make the ApiError (#72).';
+
 /** `no-restricted-imports` with these patterns (one rule per file: a later block replaces it). */
 const restrict = (patterns) => ({ 'no-restricted-imports': ['error', { patterns }] });
 
@@ -86,6 +92,20 @@ export default defineConfig([
       { regex: '(^|/)features/[a-z-]+/.+', message: BARREL_MESSAGE },
       ...API_PATTERNS,
     ]),
+  },
+  {
+    files: ['src/api/*.ts'],
+    ignores: ['src/api/errors.ts', '**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: "NewExpression[callee.name='ApiError']", message: API_BOILERPLATE_MESSAGE },
+        {
+          selector: 'CallExpression[callee.name=/^(failureMessage|messageFromBody|request)$/]',
+          message: API_BOILERPLATE_MESSAGE,
+        },
+      ],
+    },
   },
   prettier, // keep last: turns off rules that clash with Prettier
 ]);
