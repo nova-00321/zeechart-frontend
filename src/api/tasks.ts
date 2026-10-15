@@ -1,6 +1,6 @@
 import { api } from './client';
 import { ApiError, failureMessage, request } from './errors';
-import type { CreateTaskDto, Task, UpdateTaskDto } from './types';
+import type { CreateTaskDto, Task, UpdateTaskDto, Written } from './types';
 
 /** GET /tasks?projectId=: the project's tasks as a flat list, ordered by `order`. */
 export async function listTasks(projectId: string): Promise<Task[]> {
@@ -17,7 +17,7 @@ export async function listTasks(projectId: string): Promise<Task[]> {
 }
 
 /** POST /tasks. A 400 carries the reason (for example an end date before the start date). */
-export async function createTask(body: CreateTaskDto): Promise<Task> {
+export async function createTask(body: CreateTaskDto): Promise<Written<Task>> {
   const { data, error, response } = await request(() => api.POST('/tasks', { body }));
   if (data === undefined) {
     throw new ApiError(
@@ -25,7 +25,7 @@ export async function createTask(body: CreateTaskDto): Promise<Task> {
       response.status,
     );
   }
-  return data;
+  return data as Written<Task>;
 }
 
 /** DELETE /tasks/:id. Sub-tasks of a deleted group are kept and become top-level. */
@@ -44,7 +44,7 @@ export async function deleteTask(id: string): Promise<void> {
 }
 
 /** PATCH /tasks/:id: change any of name, description, dates, progress, priority and color. */
-export async function updateTask(id: string, body: UpdateTaskDto): Promise<Task> {
+export async function updateTask(id: string, body: UpdateTaskDto): Promise<Written<Task>> {
   const { data, error, response } = await request(() =>
     api.PATCH('/tasks/{id}', { params: { path: { id } }, body }),
   );
@@ -56,7 +56,7 @@ export async function updateTask(id: string, body: UpdateTaskDto): Promise<Task>
       response.status,
     );
   }
-  return data;
+  return data as Written<Task>;
 }
 
 /** PATCH /tasks/:id/parent: move a task under a group, or pass null to make it top-level. */
@@ -64,7 +64,11 @@ export async function updateTask(id: string, body: UpdateTaskDto): Promise<Task>
  * PATCH /tasks/:id/move: put the task at `index` among the tasks of `parentId` (null: the top
  * level). The server numbers that level again, and fits the groups when the parent changed.
  */
-export async function moveTask(id: string, parentId: string | null, index: number): Promise<Task> {
+export async function moveTask(
+  id: string,
+  parentId: string | null,
+  index: number,
+): Promise<Written<Task>> {
   const { data, error, response } = await request(() =>
     api.PATCH('/tasks/{id}/move', { params: { path: { id } }, body: { parentId, index } }),
   );
@@ -74,14 +78,14 @@ export async function moveTask(id: string, parentId: string | null, index: numbe
       response.status,
     );
   }
-  return data;
+  return data as Written<Task>;
 }
 
 /** PATCH /tasks/:id/type. A group with tasks in it cannot become a task (400 says so). */
 export async function changeTaskType(
   id: string,
   type: 'task' | 'milestone' | 'group',
-): Promise<Task> {
+): Promise<Written<Task>> {
   const { data, error, response } = await request(() =>
     api.PATCH('/tasks/{id}/type', { params: { path: { id } }, body: { type } }),
   );
@@ -91,10 +95,10 @@ export async function changeTaskType(
       response.status,
     );
   }
-  return data;
+  return data as Written<Task>;
 }
 
-export async function setTaskParent(id: string, parentId: string | null): Promise<Task> {
+export async function setTaskParent(id: string, parentId: string | null): Promise<Written<Task>> {
   const { data, error, response } = await request(() =>
     api.PATCH('/tasks/{id}/parent', { params: { path: { id } }, body: { parentId } }),
   );
@@ -104,5 +108,5 @@ export async function setTaskParent(id: string, parentId: string | null): Promis
       response.status,
     );
   }
-  return data;
+  return data as Written<Task>;
 }

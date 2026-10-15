@@ -43,6 +43,29 @@ export type ProjectEvent = Omit<Schemas['ProjectEvent'], 'project'>;
 export type CreateEventDto = Schemas['CreateEventDto'];
 export type UpdateEventDto = Schemas['UpdateEventDto'];
 
+/** The rows of one kind a write changed: as the list endpoint returns them, and the ids it deleted. */
+export interface RowChange<Row> {
+  upsert: Row[];
+  delete: string[];
+}
+
+/**
+ * Every row a write changed (backend #75): the row it was about and the ones it moved with it
+ * (linked tasks pushed, a group stretched, tasks numbered again). A kind it didn't change is absent,
+ * so `{}` changed no row. Sent in a live message and in a write's answer; absent when the write
+ * changed too much to send (then the project is loaded again).
+ */
+export interface RowChanges {
+  tasks?: RowChange<Task>;
+  dependencies?: RowChange<Dependency>;
+  events?: RowChange<ProjectEvent>;
+  /** The project's own fields (your role in it is per person, so it is not here). */
+  project?: Schemas['ProjectFieldsDto'];
+}
+
+/** A write's answer: the row it wrote, with every row the write changed (see RowChanges). */
+export type Written<Row> = Row & { changes?: RowChanges };
+
 // Accounts and sign-in (backend #31).
 export type AuthUser = Schemas['AuthUserDto'];
 export type AuthResponse = Schemas['AuthResponseDto'];

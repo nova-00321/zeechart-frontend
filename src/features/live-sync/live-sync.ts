@@ -1,6 +1,8 @@
 import { io } from 'socket.io-client';
 import { CLIENT_ID, onSaveDone, savesInFlight } from '../../api/client';
+import { rememberChanges } from '../../api/row-versions';
 import { currentSession, getToken } from '../../api/session';
+import type { RowChanges } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
 import { toast } from '../../store/toast-store';
 import { leftHere } from '../members';
@@ -11,8 +13,9 @@ import type { LiveMember } from './live-sync-slice';
 import { sharingOn } from './sharing';
 
 // Live project sync: when someone else saves a change to the project on screen, the server says so
-// over socket.io and this tab loads what changed again (backend docs/realtime.md). The message only
-// says "go and fetch"; the data comes from the REST API through the store's usual loaders.
+// over socket.io (backend docs/realtime.md). The message carries the rows the change wrote (backend
+// #75), which are put into the store; when it doesn't (a restore, a change of too many rows, a
+// failure), this tab loads what changed again through the store's usual loaders.
 //
 // It must never get in the way of what this tab is doing. A reload landing mid-drag would make a
 // bar or row jump, and one that answers with what was there before this tab's own save would undo
@@ -33,6 +36,8 @@ interface ChangeMessage {
   entity: Entity;
   action: 'create' | 'update' | 'delete' | 'resync';
   id?: string;
+  /** The rows the change wrote (backend #75); absent: load again. */
+  changes?: RowChanges;
 }
 
 /** Who has a project open: one entry per tab (and who is signed in there), in the order they came. */
@@ -100,6 +105,8 @@ export function startLiveSync(): () => void {
     autoConnect: false,
   });
   const pending = new Set<Reload>();
+  // Rows messages carried (backend #75), in the order they came, waiting like the reloads do.
+  const pendingRows: { projectId: string; changes: RowChanges }[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressed = false;
   let running = false;
@@ -196,6 +203,7 @@ export function startLiveSync(): () => void {
     // change of your own memberships (projects, members) still counts.
     pending.delete('tasks');
     pending.delete('events');
+    pendingRows.length = 0;
     forgetLeaving();
     liveCursors.clear();
     useAppStore.getState().setLiveMembers([]);
@@ -265,6 +273,7 @@ export function startLiveSync(): () => void {
     // Off: nothing more comes in, and what was waiting is dropped; on again catches up.
     clearTimeout(timer);
     pending.clear();
+    pendingRows.length = 0;
     missed = true;
     socket.disconnect();
   };
@@ -293,13 +302,44 @@ export function startLiveSync(): () => void {
       announced.add(message.projectId);
       toast.info('This project was deleted', { description: 'Someone else deleted it.' });
     }
-    // A kind this version doesn't know yet (a newer server): load everything rather than nothing.
-    queue(message.action === 'resync' ? EVERYTHING : (RELOADS[message.entity] ?? EVERYTHING));
+    if (message.changes && message.action !== 'resync' && RELOADS[message.entity]) {
+      // The rows it wrote (backend #75): put in, instead of loading the project again. They wait
+      // for the same quiet moment a reload would (no drag held, no save of this tab out).
+      pendingRows.push({ projectId: message.projectId, changes: message.changes });
+      schedule(QUIET_MS);
+    } else {
+      // A kind this version doesn't know yet (a newer server): load everything rather than nothing.
+      queue(message.action === 'resync' ? EVERYTHING : (RELOADS[message.entity] ?? EVERYTHING));
+    }
     // Every change of the project adds to its history (an open history panel loads it again).
     projectChanged.forEach((listener) => listener(message.projectId));
   });
 
   // --- Reloading, never in the way --------------------------------------------------------------
+  /**
+   * The rows messages carried, put in in the order they came. A kind about to be loaded anyway (a
+   * message without rows asked for it) is left to that load, which has the newest. Their versions
+   * are taken as known only now, when they are shown: a save is made from what was on screen.
+   */
+  function applyPendingRows() {
+    const rows = pendingRows.splice(0);
+    const store = useAppStore.getState();
+    for (const { projectId, changes } of rows) {
+      if (projectId !== selected()) continue;
+      const shown: RowChanges = {
+        ...(pending.has('tasks')
+          ? {}
+          : { tasks: changes.tasks, dependencies: changes.dependencies }),
+        ...(pending.has('events') ? {} : { events: changes.events }),
+        ...(pending.has('projects') ? {} : { project: changes.project }),
+      };
+      rememberChanges(shown);
+      store.applyTaskChanges(projectId, shown);
+      store.applyEventChanges(projectId, shown);
+      if (shown.project) store.applyProjectFields(shown.project);
+    }
+  }
+
   function queue(reloads: Reload[]) {
     reloads.forEach((reload) => pending.add(reload));
     schedule(QUIET_MS);
@@ -312,11 +352,14 @@ export function startLiveSync(): () => void {
     // Share was switched off meanwhile: switching it on catches up instead.
     if (!sharing()) {
       pending.clear();
+      pendingRows.length = 0;
       return;
     }
-    if (pending.size === 0 || running) return;
+    if ((pending.size === 0 && pendingRows.length === 0) || running) return;
     // Waits for the pointer to be let go and for this tab's saves; those call schedule again.
     if (pressed || savesInFlight()) return;
+    applyPendingRows();
+    if (pending.size === 0) return;
     running = true;
     const store = useAppStore.getState();
     const loaders: Record<Reload, () => Promise<boolean>> = {
@@ -468,7 +511,7 @@ export function startLiveSync(): () => void {
   window.addEventListener('blur', hideCursor);
 
   const stopWaitingForSaves = onSaveDone(() => {
-    if (pending.size > 0 && !savesInFlight()) schedule(QUIET_MS);
+    if ((pending.size > 0 || pendingRows.length > 0) && !savesInFlight()) schedule(QUIET_MS);
   });
 
   return () => {

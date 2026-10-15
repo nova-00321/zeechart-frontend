@@ -1,6 +1,6 @@
 import { api } from './client';
 import { ApiError, failureMessage, request } from './errors';
-import type { CreateEventDto, ProjectEvent, UpdateEventDto } from './types';
+import type { CreateEventDto, ProjectEvent, UpdateEventDto, Written } from './types';
 
 /** GET /events?projectId=: the project's events, the earliest first. */
 export async function listEvents(projectId: string): Promise<ProjectEvent[]> {
@@ -17,7 +17,7 @@ export async function listEvents(projectId: string): Promise<ProjectEvent[]> {
 }
 
 /** POST /events. A 400 says why (an end date before the start date, for example). */
-export async function createEvent(body: CreateEventDto): Promise<ProjectEvent> {
+export async function createEvent(body: CreateEventDto): Promise<Written<ProjectEvent>> {
   const { data, error, response } = await request(() => api.POST('/events', { body }));
   if (data === undefined) {
     throw new ApiError(
@@ -25,11 +25,14 @@ export async function createEvent(body: CreateEventDto): Promise<ProjectEvent> {
       response.status,
     );
   }
-  return data;
+  return data as Written<ProjectEvent>;
 }
 
 /** PATCH /events/:id: change any of name, color and dates. */
-export async function updateEvent(id: string, body: UpdateEventDto): Promise<ProjectEvent> {
+export async function updateEvent(
+  id: string,
+  body: UpdateEventDto,
+): Promise<Written<ProjectEvent>> {
   const { data, error, response } = await request(() =>
     api.PATCH('/events/{id}', { params: { path: { id } }, body }),
   );
@@ -41,7 +44,7 @@ export async function updateEvent(id: string, body: UpdateEventDto): Promise<Pro
       response.status,
     );
   }
-  return data;
+  return data as Written<ProjectEvent>;
 }
 
 /** DELETE /events/:id. An event that is already gone counts as deleted. */

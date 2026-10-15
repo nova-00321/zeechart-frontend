@@ -1,6 +1,6 @@
 import { api } from './client';
 import { ApiError, failureMessage, request } from './errors';
-import type { CreateDependencyDto, Dependency, UpdateDependencyDto } from './types';
+import type { CreateDependencyDto, Dependency, UpdateDependencyDto, Written } from './types';
 
 /** GET /dependencies?projectId=: every link between the project's tasks. */
 export async function listDependencies(projectId: string): Promise<Dependency[]> {
@@ -17,7 +17,7 @@ export async function listDependencies(projectId: string): Promise<Dependency[]>
 }
 
 /** POST /dependencies. A 400 says why (a loop, a duplicate, a group, another project). */
-export async function createDependency(body: CreateDependencyDto): Promise<Dependency> {
+export async function createDependency(body: CreateDependencyDto): Promise<Written<Dependency>> {
   const { data, error, response } = await request(() => api.POST('/dependencies', { body }));
   if (data === undefined) {
     throw new ApiError(
@@ -25,11 +25,14 @@ export async function createDependency(body: CreateDependencyDto): Promise<Depen
       response.status,
     );
   }
-  return data as Dependency;
+  return data as Written<Dependency>;
 }
 
 /** PATCH /dependencies/:id: change the type and/or the lag. */
-export async function updateDependency(id: string, body: UpdateDependencyDto): Promise<Dependency> {
+export async function updateDependency(
+  id: string,
+  body: UpdateDependencyDto,
+): Promise<Written<Dependency>> {
   const { data, error, response } = await request(() =>
     api.PATCH('/dependencies/{id}', { params: { path: { id } }, body }),
   );
@@ -41,7 +44,7 @@ export async function updateDependency(id: string, body: UpdateDependencyDto): P
       response.status,
     );
   }
-  return data as Dependency;
+  return data as Written<Dependency>;
 }
 
 /** DELETE /dependencies/:id. */
