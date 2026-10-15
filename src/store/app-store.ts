@@ -12,6 +12,7 @@ import { createMemberSlice, type MemberSlice } from '../features/members/member-
 import { createProjectSlice, type ProjectSlice } from '../features/projects/project-slice';
 import { createTaskSlice, type TaskSlice } from '../features/tasks/task-slice';
 import { createAuthSlice, type AuthSlice } from '../features/auth/auth-store';
+import { createLiveSyncSlice, type LiveSyncSlice } from '../features/live-sync/live-sync-slice';
 
 type AppState = AuthSlice &
   ProjectSlice &
@@ -19,7 +20,8 @@ type AppState = AuthSlice &
   DependencySlice &
   ChartViewSlice &
   EventSlice &
-  MemberSlice;
+  MemberSlice &
+  LiveSyncSlice;
 
 export const useAppStore = create<AppState>()(
   devtools((...a) => ({
@@ -30,6 +32,7 @@ export const useAppStore = create<AppState>()(
     ...createChartViewSlice(...a),
     ...createEventSlice(...a),
     ...createMemberSlice(...a),
+    ...createLiveSyncSlice(...a),
   })),
 );
 

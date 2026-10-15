@@ -6,8 +6,8 @@ import type { Invitation, Member, MemberRole } from '../../api/types';
 import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 import { copyLink, inviteUrl } from './invite-link';
-import type { AuthSlice } from '../auth/auth-store';
-import type { ProjectSlice } from '../projects/project-slice';
+import type { AuthSlice } from '../auth';
+import type { ProjectSlice } from '../projects';
 
 export interface MemberSlice {
   /** The members of `membersOf` (the project they were loaded for), in the order they joined. */

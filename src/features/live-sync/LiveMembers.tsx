@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { CLIENT_ID } from '../../api/client';
 import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
-import type { LiveMember } from '../chart/chart-view-slice';
+import type { LiveMember } from './live-sync-slice';
 import { colorOf } from './member-color';
 import { sharingOn } from './sharing';
 
