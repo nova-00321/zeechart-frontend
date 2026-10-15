@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Input } from '../../components/ui/Input';
-import { signUp } from './session';
+import { useAppStore } from '../../store/app-store';
 import {
   emailError,
   NAME_MAX,
@@ -27,6 +27,7 @@ export default function SignUp() {
   const [refused, setRefused] = useState<string | null>(null);
   // The email the server said is taken (shown on the field until it is changed).
   const [takenEmail, setTakenEmail] = useState<string | null>(null);
+  const signUp = useAppStore((state) => state.signUp);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);

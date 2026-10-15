@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Input } from '../../components/ui/Input';
-import { signIn } from './session';
+import { useAppStore } from '../../store/app-store';
 import { emailError } from './auth-rules';
 import { AuthLayout, FormError } from './AuthLayout';
 import { PasswordField } from './PasswordField';
@@ -16,6 +16,7 @@ export default function SignIn() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const signIn = useAppStore((state) => state.signIn);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 

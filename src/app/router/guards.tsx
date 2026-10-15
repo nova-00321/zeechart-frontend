@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { restoreSession, returnPath, signedOutByChoice } from '../../features/auth';
+import { returnPath, signedOutByChoice } from '../../features/auth';
 import { useAppStore } from '../../store/app-store';
 
 // Which pages need a sign-in (#50). While a stored sign-in is being checked, nothing is decided.
@@ -19,6 +19,7 @@ function SessionMessage({ children }: { children: ReactNode }) {
 
 function SessionPending() {
   const status = useAppStore((state) => state.authStatus);
+  const restoreSession = useAppStore((state) => state.restoreSession);
   if (status === 'unreachable') {
     return (
       <SessionMessage>

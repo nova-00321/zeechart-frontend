@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { onSaveDone, savesDone } from '../../api/client';
-import { ApiError } from '../../api/errors';
-import type { UndoState } from '../../api/types';
-import * as undoApi from '../../api/undo';
+import { useCallback, useEffect } from 'react';
+import { onSaveDone } from '../../api/client';
 import { RedoIcon, UndoIcon } from '../../components/icons/icons';
 import Tooltip from '../../components/ui/Tooltip';
 import { editLocked, projectArchived, useAppStore } from '../../store/app-store';
-import { toast } from '../../store/toast-store';
 import { onProjectChanged } from '../live-sync';
 
 // Undo and Redo of your own changes in the project on screen (backend: UndoService), in the
@@ -29,23 +25,15 @@ export default function UndoRedo() {
   );
   const archived = useAppStore(projectArchived);
   const locked = useAppStore((state) => state.chartLocked) || archived;
-  const [loaded, setLoaded] = useState<{ projectId: string; state: UndoState } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-
   const projectId = project?.id ?? null;
   const editor = project?.role === 'owner' || project?.role === 'editor';
-  const state = loaded && loaded.projectId === projectId ? loaded.state : null;
-
-  const reload = useCallback(async () => {
-    if (!projectId) return;
-    try {
-      const next = await undoApi.getUndoState(projectId);
-      setLoaded({ projectId, state: next });
-    } catch (error) {
-      if (!(error instanceof ApiError)) console.error(error);
-    }
-  }, [projectId]);
+  // Shown only while the project it was loaded for is on screen.
+  const state = useAppStore((store) =>
+    store.undoOf !== null && store.undoOf === projectId ? store.undoState : null,
+  );
+  const busy = useAppStore((store) => store.undoBusy);
+  const fetchUndoState = useAppStore((store) => store.fetchUndoState);
+  const undoStep = useAppStore((store) => store.undoStep);
 
   // Known now, and again after every change of the project (yours, or someone else's).
   useEffect(() => {
@@ -53,7 +41,7 @@ export default function UndoRedo() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = (delay = 250) => {
       clearTimeout(timer);
-      timer = setTimeout(() => void reload(), delay);
+      timer = setTimeout(() => void fetchUndoState(projectId), delay);
     };
     soon(0);
     const stopOwn = onSaveDone(() => soon());
@@ -65,37 +53,14 @@ export default function UndoRedo() {
       stopOwn();
       stopRemote();
     };
-  }, [projectId, editor, reload]);
+  }, [projectId, editor, fetchUndoState]);
 
   const run = useCallback(
     async (direction: 'undo' | 'redo') => {
-      if (!projectId || !editor || busyRef.current || editLocked(useAppStore.getState())) return;
-      busyRef.current = true;
-      setBusy(true);
-      try {
-        await savesDone();
-        // Another project was opened while this waited: not this one's to undo.
-        if (useAppStore.getState().selectedProjectId !== projectId) return;
-        // Done quietly (the board shows it); only a refusal is said.
-        await undoApi.step(projectId, direction);
-        // This tab isn't told of its own change: load what it changed here.
-        const store = useAppStore.getState();
-        void store.refreshTasks();
-        void store.refreshEvents();
-        void store.refreshProjects();
-      } catch (error) {
-        if (!(error instanceof ApiError)) console.error(error);
-        toast.info(direction === 'undo' ? "Couldn't undo" : "Couldn't redo", {
-          description:
-            error instanceof ApiError ? error.message : 'Something went wrong. Try again.',
-        });
-      } finally {
-        busyRef.current = false;
-        setBusy(false);
-        void reload();
-      }
+      if (!projectId || !editor || editLocked(useAppStore.getState())) return;
+      await undoStep(projectId, direction);
     },
-    [projectId, editor, reload],
+    [projectId, editor, undoStep],
   );
 
   // The keys, anywhere on the board but in a text field or an open dialog or menu.

@@ -2,7 +2,14 @@ import type { StateCreator } from 'zustand';
 import { ApiError } from '../../api/errors';
 import * as membersApi from '../../api/members';
 import { currentSession } from '../../api/session';
-import type { Invitation, Member, MemberRole } from '../../api/types';
+import type {
+  Invitation,
+  InvitePreview,
+  InviteResult,
+  Member,
+  MemberRole,
+  Project,
+} from '../../api/types';
 import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 import { copyLink, inviteUrl } from './invite-link';
@@ -38,7 +45,33 @@ export interface MemberSlice {
    * removed, or the invitation was cancelled).
    */
   forgetMember: (id: string) => void;
+  /**
+   * Invite someone to a project by email, as an editor (owners): someone with an account is added
+   * at once; for someone without one the answer carries the secret link (shown once). Resolves the
+   * server's answer, or the reason it refused.
+   */
+  inviteMember: (
+    project: Pick<Project, 'id' | 'name'>,
+    email: string,
+  ) => Promise<{ result: InviteResult } | { refused: string }>;
+  /** What an invite link is for, as its page shows it (anyone, signed in or not). */
+  previewInvite: (token: string) => Promise<InviteLinkPreview>;
+  /**
+   * Join a project with an invite link (signed in), then load your projects. Resolves the project
+   * and whether it is in the list now, or the reason it was refused.
+   */
+  acceptInvite: (
+    token: string,
+  ) => Promise<{ projectId: string; listed: boolean } | { refused: string }>;
 }
+
+/** An invite link, opened. */
+export type InviteLinkPreview =
+  // The link no longer works (used, cancelled, replaced, expired): nothing to try again.
+  | { state: 'gone'; message: string }
+  // It couldn't be asked (no connection, the server down): worth another try.
+  | { state: 'failed'; message: string }
+  | { state: 'ready'; preview: InvitePreview };
 
 /** Projects you left from this tab: live-sync does not say "an owner removed you" for them. */
 export const leftHere = new Set<string>();
@@ -156,6 +189,57 @@ export const createMemberSlice: StateCreator<
       set((state) => ({
         savingRoles: state.savingRoles.filter((saving) => saving !== invitation.id),
       }));
+    }
+  },
+
+  inviteMember: async (project, email) => {
+    try {
+      const result = await membersApi.inviteMember(project.id, { email, role: 'editor' });
+      if (result.member) {
+        toast.success('Invitation sent', {
+          description: `${result.member.name} can now edit “${project.name}”.`,
+        });
+      }
+      // This tab isn't told of its own change (live-sync): load the list here if it is shown.
+      if (get().membersOf === project.id) void get().fetchMembers(project.id);
+      return { result };
+    } catch (error) {
+      if (!(error instanceof ApiError)) console.error(error);
+      return { refused: error instanceof ApiError ? error.message : "Couldn't invite them." };
+    }
+  },
+
+  previewInvite: async (token) => {
+    try {
+      return { state: 'ready', preview: await membersApi.previewInvite(token) };
+    } catch (error) {
+      if (!(error instanceof ApiError)) console.error(error);
+      if (error instanceof ApiError && error.status === 404) {
+        return { state: 'gone', message: error.message };
+      }
+      return {
+        state: 'failed',
+        message:
+          error instanceof ApiError ? error.message : "Couldn't open the invite link. Try again.",
+      };
+    }
+  },
+
+  acceptInvite: async (token) => {
+    try {
+      const { projectId, alreadyMember } = await membersApi.acceptInvite(token);
+      if (alreadyMember) {
+        toast.info('You are already in this project', {
+          description: 'The link was left for the person it is for.',
+        });
+      }
+      // Its project in the list before the board opens on it; if the list can't be loaded now,
+      // the board opens without it (it shows the list it gets) rather than "not found".
+      const listed = await get().loadProjectsNow();
+      return { projectId, listed };
+    } catch (error) {
+      if (!(error instanceof ApiError)) console.error(error);
+      return { refused: error instanceof ApiError ? error.message : "Couldn't join. Try again." };
     }
   },
 
