@@ -1,7 +1,7 @@
 import { api } from './client';
 import { ApiError, failureMessage, messageFromBody, request } from './errors';
 import type {
-  AddMemberDto,
+  CreateInvitationDto,
   Invitation,
   InviteLink,
   InvitePreview,
@@ -62,7 +62,10 @@ export async function removeMember(id: string): Promise<void> {
  * once (`added`); for anyone else an invitation waits until they sign up with that email
  * (`invited`). 409 when they are already a member or already invited.
  */
-export async function inviteMember(projectId: string, body: AddMemberDto): Promise<InviteResult> {
+export async function inviteMember(
+  projectId: string,
+  body: CreateInvitationDto,
+): Promise<InviteResult> {
   const { data, error, response } = await request(() =>
     api.POST('/projects/{id}/invitations', { params: { path: { id: projectId } }, body }),
   );

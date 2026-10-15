@@ -2,10 +2,10 @@ import { api } from './client';
 import { ApiError, failureMessage, messageFromBody, request } from './errors';
 import type { UndoState, UndoStep } from './types';
 
-/** GET /projects/:id/undo: what Undo and Redo would do now (null: nothing). */
+/** GET /projects/:id/undo-state: what Undo and Redo would do now (null: nothing). */
 export async function getUndoState(projectId: string): Promise<UndoState> {
   const { data, error, response } = await request(() =>
-    api.GET('/projects/{id}/undo', { params: { path: { id: projectId } } }),
+    api.GET('/projects/{id}/undo-state', { params: { path: { id: projectId } } }),
   );
   if (data === undefined) {
     throw new ApiError(
