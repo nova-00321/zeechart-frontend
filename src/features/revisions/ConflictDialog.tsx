@@ -1,57 +1,31 @@
-import { useEffect, useState } from 'react';
-import { type Conflict, onConflict } from '../../api/row-versions';
+import { useEffect } from 'react';
+import { onConflict } from '../../api/row-versions';
 import Modal from '../../components/ui/Modal';
 import { useAppStore } from '../../store/app-store';
-import { muteErrorsSaying, toast } from '../../store/toast-store';
 
 // When a save is refused because someone else changed the same thing meanwhile (backend #21), this
 // says who changed what, and lets the user choose: keep their change (what is on the board now), or
 // put theirs over it ("Use mine", the same save sent again on top of what is there). The screen that
-// made the save has already put back what it showed; the board is loaded again either way.
-
-/** Load what the server has now (the conflict means this tab's copy is out of date). */
-const reloadBoard = () => {
-  const store = useAppStore.getState();
-  void store.refreshTasks();
-  void store.refreshEvents();
-  void store.refreshProjects();
-};
+// made the save has already put back what it showed; the board is loaded again either way. The
+// queue and the choices live in the revisions slice.
 
 export default function ConflictDialog() {
   // One save after another can be refused (a drag of several bars): each is asked about in turn.
-  const [queue, setQueue] = useState<Conflict[]>([]);
-  const conflict = queue[0] ?? null;
-  const next = () => setQueue((current) => current.slice(1));
-  const [busy, setBusy] = useState(false);
+  const conflict = useAppStore((state) => state.conflicts[0] ?? null);
+  const busy = useAppStore((state) => state.conflictBusy);
+  const addConflict = useAppStore((state) => state.addConflict);
+  const close = useAppStore((state) => state.keepTheirs);
+  const saveMine = useAppStore((state) => state.saveMine);
+  const clearConflicts = useAppStore((state) => state.clearConflicts);
 
-  useEffect(
-    () =>
-      onConflict((refused) => {
-        // The screen that made the save would say it failed too: this dialog says it instead.
-        muteErrorsSaying(refused.message);
-        setQueue((current) => [...current, refused]);
-        reloadBoard();
-      }),
-    [],
-  );
-
-  const close = () => {
-    if (!busy) next();
-  };
-
-  const saveMine = async () => {
-    if (!conflict) return;
-    setBusy(true);
-    const ok = await conflict.retry().catch(() => false);
-    setBusy(false);
-    next();
-    reloadBoard();
-    if (!ok) {
-      toast.error("Couldn't save your change", {
-        description: 'It changed again, or it is no longer there. Try once more.',
-      });
-    }
-  };
+  // Heard while the board is open; leaving it drops the ones not answered (as before #71).
+  useEffect(() => {
+    const stop = onConflict(addConflict);
+    return () => {
+      stop();
+      clearConflicts();
+    };
+  }, [addConflict, clearConflicts]);
 
   const who = conflict?.details.changedBy?.name ?? 'Someone';
   return (

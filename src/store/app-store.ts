@@ -13,6 +13,7 @@ import { createProjectSlice, type ProjectSlice } from '../features/projects/proj
 import { createTaskSlice, type TaskSlice } from '../features/tasks/task-slice';
 import { createAuthSlice, type AuthSlice } from '../features/auth/auth-store';
 import { createLiveSyncSlice, type LiveSyncSlice } from '../features/live-sync/live-sync-slice';
+import { createRevisionsSlice, type RevisionsSlice } from '../features/revisions/revisions-slice';
 
 type AppState = AuthSlice &
   ProjectSlice &
@@ -21,7 +22,8 @@ type AppState = AuthSlice &
   ChartViewSlice &
   EventSlice &
   MemberSlice &
-  LiveSyncSlice;
+  LiveSyncSlice &
+  RevisionsSlice;
 
 export const useAppStore = create<AppState>()(
   devtools((...a) => ({
@@ -33,6 +35,7 @@ export const useAppStore = create<AppState>()(
     ...createEventSlice(...a),
     ...createMemberSlice(...a),
     ...createLiveSyncSlice(...a),
+    ...createRevisionsSlice(...a),
   })),
 );
 

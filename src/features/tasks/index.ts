@@ -3,6 +3,7 @@
 export { default as AddTaskBoard } from './AddTaskBoard';
 export { default as EditTaskModal } from './EditTaskModal';
 export { durationDays, formatDay, parseDay } from './task-format';
+export { type TaskSlice } from './task-slice';
 export { buildTaskTree, type TaskNode } from './task-tree';
 export { default as TaskBoard } from './TaskBoard';
 export { DeleteTasksDialog, GroupTasksDialog } from './TaskDialogs';

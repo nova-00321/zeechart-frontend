@@ -1,5 +1,4 @@
 import { io } from 'socket.io-client';
-import * as authApi from '../../api/auth';
 import { CLIENT_ID, onSaveDone, savesInFlight } from '../../api/client';
 import { currentSession, getToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
@@ -219,7 +218,7 @@ export function startLiveSync(): () => void {
     console.warn('Live sync: not connected', error.message);
     if (socket.active) return;
     missed = true;
-    if (/session|sign in/i.test(error.message)) void authApi.me().catch(() => undefined);
+    if (/session|sign in/i.test(error.message)) void useAppStore.getState().checkSession();
     clearTimeout(reconnectTimer);
     reconnectTimer = setTimeout(
       () => {
@@ -234,12 +233,12 @@ export function startLiveSync(): () => void {
     // Closed by the server (its token ran out): socket.io won't come back by itself. An API call
     // answers 401 if the session is over (which signs out); otherwise connect again.
     if (reason === 'io server disconnect') {
-      void authApi.me().then(
-        () => {
-          if (sharing()) connect();
-        },
-        () => undefined,
-      );
+      void useAppStore
+        .getState()
+        .checkSession()
+        .then((holds) => {
+          if (holds && sharing()) connect();
+        });
     }
     // Not connected: who else is here is not known (and who leaves meanwhile isn't either).
     forgetLeaving();

@@ -114,6 +114,17 @@ describe('ConflictDialog', () => {
     expect(await screen.findByRole('heading', { name: 'Ann changed it meanwhile' })).toBeTruthy();
   });
 
+  it('leaving the board drops the ones not answered (#71: the queue is in the store now)', async () => {
+    const { unmount } = render(<ConflictDialog />);
+    await refusedSave();
+    await screen.findByRole('dialog');
+    unmount();
+
+    render(<ConflictDialog />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('says so when "Use mine" could not be saved either', async () => {
     const user = userEvent.setup();
     render(<ConflictDialog />);

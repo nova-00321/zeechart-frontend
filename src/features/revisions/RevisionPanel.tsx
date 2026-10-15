@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { onSaveDone } from '../../api/client';
-import { ApiError } from '../../api/errors';
-import * as versionsApi from '../../api/versions';
 import type { Version, VersionSummary } from '../../api/types';
 import { HistoryIcon } from '../../components/icons/icons';
 import Modal from '../../components/ui/Modal';
 import Popover from '../../components/ui/Popover';
 import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
-import { toast } from '../../store/toast-store';
 import { onProjectChanged } from '../live-sync';
 import VersionPreview, { type VersionContent } from './VersionPreview';
 
@@ -58,41 +55,33 @@ export default function RevisionPanel() {
   const project = useAppStore((state) =>
     state.projects.find((candidate) => candidate.id === state.selectedProjectId),
   );
-  const [open, setOpen] = useState(false);
-  // The list, with the project it was loaded for: shown only while that project is on screen.
-  const [loaded, setLoaded] = useState<{ projectId: string; list: VersionSummary[] } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  // The version Restore asks about (a dialog), and whether a copy is being made from it.
-  const [asking, setAsking] = useState<VersionSummary | null>(null);
-  const [copying, setCopying] = useState(false);
-  const [restoring, setRestoring] = useState(false);
-  const [viewing, setViewing] = useState<Version | null>(null);
-  const loadedFor = useRef<string | null>(null);
-
   const projectId = project?.id ?? null;
-  const versions = loaded && loaded.projectId === projectId ? loaded.list : null;
-  const reload = useCallback(async () => {
-    if (!projectId) return;
-    try {
-      const list = await versionsApi.listVersions(projectId);
-      if (loadedFor.current !== projectId) return;
-      setLoaded({ projectId, list });
-      setFailed(false);
-    } catch (error) {
-      if (!(error instanceof ApiError)) console.error(error);
-      if (loadedFor.current === projectId) setFailed(true);
-    }
-  }, [projectId]);
+  // The list is shown only while the project it was loaded for is on screen.
+  const versions = useAppStore((state) =>
+    state.versionsOf !== null && state.versionsOf === projectId ? state.versions : null,
+  );
+  const failed = useAppStore((state) => state.versionsFailed);
+  const saving = useAppStore((state) => state.savingVersion);
+  const restoring = useAppStore((state) => state.restoringVersion);
+  const copying = useAppStore((state) => state.copyingVersion);
+  const fetchVersions = useAppStore((state) => state.fetchVersions);
+  const saveVersion = useAppStore((state) => state.saveVersion);
+  const starVersion = useAppStore((state) => state.starVersion);
+  const restoreVersion = useAppStore((state) => state.restoreVersion);
+  const copyVersion = useAppStore((state) => state.copyVersion);
+  const openVersion = useAppStore((state) => state.openVersion);
+  const [open, setOpen] = useState(false);
+  // The version Restore asks about (a dialog), and the one being looked at.
+  const [asking, setAsking] = useState<VersionSummary | null>(null);
+  const [viewing, setViewing] = useState<Version | null>(null);
 
   // Open: load now, and again on every change of the project (a little after, to take several).
   useEffect(() => {
     if (!open || !projectId) return;
-    loadedFor.current = projectId;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = (delay = 300) => {
       clearTimeout(timer);
-      timer = setTimeout(() => void reload(), delay);
+      timer = setTimeout(() => void fetchVersions(projectId), delay);
     };
     soon(0);
     const stopRemote = onProjectChanged((changed) => {
@@ -103,78 +92,18 @@ export default function RevisionPanel() {
       clearTimeout(timer);
       stopRemote();
       stopOwn();
-      loadedFor.current = null;
     };
-  }, [open, projectId, reload]);
+  }, [open, projectId, fetchVersions]);
 
   if (!project) return null;
   const canEdit = project.role === 'owner' || project.role === 'editor';
   // An archived project is read-only: its versions can be saved and starred, not restored.
   const canRestore = canEdit && !project.archived;
 
-  const fail = (title: string, error: unknown) => {
-    if (!(error instanceof ApiError)) console.error(error);
-    toast.error(title, {
-      description: error instanceof ApiError ? error.message : 'Something went wrong. Try again.',
-    });
-  };
-
-  const saveNow = async () => {
-    setSaving(true);
-    try {
-      const version = await versionsApi.saveVersion(project.id);
-      toast.success(`Saved as v${version.number}`);
-      void reload();
-    } catch (error) {
-      fail("Couldn't save a version", error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const star = async (version: VersionSummary) => {
-    // At once on screen; put back if the server says no.
-    const flip = (starred: boolean) =>
-      setLoaded((now) =>
-        now
-          ? {
-              ...now,
-              list: now.list.map((item) => (item.id === version.id ? { ...item, starred } : item)),
-            }
-          : now,
-      );
-    flip(!version.starred);
-    try {
-      await versionsApi.starVersion(version.id, !version.starred);
-    } catch (error) {
-      flip(version.starred);
-      fail("Couldn't change the star", error);
-    }
-  };
-
-  const restore = async (id: string, number: number) => {
-    setRestoring(true);
-    try {
-      const result = await versionsApi.restoreVersion(id);
-      toast.success(`Restored v${number}`, {
-        description:
-          result.savedAs !== null
-            ? `What was there is kept as v${result.savedAs}.`
-            : 'What was there is already a version.',
-      });
-      setAsking(null);
-      setViewing(null);
-      // This tab isn't told of its own change: load what the restore changed here.
-      const store = useAppStore.getState();
-      void store.refreshTasks();
-      void store.refreshEvents();
-      void store.refreshProjects();
-      void reload();
-    } catch (error) {
-      fail(`Couldn't restore v${number}`, error);
-    } finally {
-      setRestoring(false);
-    }
+  const restore = async (version: Pick<VersionSummary, 'id' | 'number'>) => {
+    if (!(await restoreVersion(project.id, version))) return;
+    setAsking(null);
+    setViewing(null);
   };
 
   /** Restore asks first, in a dialog (the panel and a preview close for it). */
@@ -186,30 +115,14 @@ export default function RevisionPanel() {
 
   /** A new project of yours from the version; this one stays as it is. Opens the new one. */
   const copy = async (version: VersionSummary) => {
-    setCopying(true);
-    try {
-      const made = await versionsApi.copyVersion(version.id);
-      setAsking(null);
-      toast.success(`Created “${made.name}”`, {
-        description: `A new project of yours, from v${version.number}. “${project.name}” is unchanged.`,
-      });
-      const store = useAppStore.getState();
-      await store.loadProjectsNow();
-      store.selectProject(made.id);
-    } catch (error) {
-      fail("Couldn't create the project", error);
-    } finally {
-      setCopying(false);
-    }
+    if (await copyVersion(version, project.name)) setAsking(null);
   };
 
   const view = async (version: VersionSummary) => {
-    try {
-      setViewing(await versionsApi.getVersion(version.id));
-      setOpen(false);
-    } catch (error) {
-      fail(`Couldn't open v${version.number}`, error);
-    }
+    const opened = await openVersion(version);
+    if (!opened) return;
+    setViewing(opened);
+    setOpen(false);
   };
 
   return (
@@ -240,7 +153,7 @@ export default function RevisionPanel() {
               type="button"
               className="btn border-accent font-semibold text-accent-strong btn-secondary btn-block"
               disabled={saving}
-              onClick={() => void saveNow()}
+              onClick={() => void saveVersion(project.id)}
             >
               {saving ? 'Saving…' : 'Save a version now'}
             </button>
@@ -248,7 +161,11 @@ export default function RevisionPanel() {
           {failed && versions === null ? (
             <p className="text-body text-danger">
               Couldn't load the versions.{' '}
-              <button type="button" className="underline" onClick={() => void reload()}>
+              <button
+                type="button"
+                className="underline"
+                onClick={() => void fetchVersions(project.id)}
+              >
                 Try again
               </button>
             </p>
@@ -272,7 +189,7 @@ export default function RevisionPanel() {
                         aria-label={version.starred ? 'Unstar' : 'Star'}
                         aria-pressed={version.starred}
                         className={`btn shrink-0 btn-sm btn-ghost btn-icon ${version.starred ? 'text-warning' : 'text-ink-muted'}`}
-                        onClick={() => void star(version)}
+                        onClick={() => void starVersion(version)}
                       >
                         <StarIcon filled={version.starred} />
                       </button>
@@ -403,7 +320,7 @@ export default function RevisionPanel() {
                 type="button"
                 className="btn btn-primary"
                 disabled={restoring || copying}
-                onClick={() => void restore(asking.id, asking.number)}
+                onClick={() => void restore(asking)}
               >
                 {restoring ? 'Restoring…' : 'Continue'}
               </button>

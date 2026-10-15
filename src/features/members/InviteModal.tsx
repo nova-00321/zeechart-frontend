@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError } from '../../api/errors';
-import * as membersApi from '../../api/members';
 import type { Project } from '../../api/types';
 import Modal from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { useAppStore } from '../../store/app-store';
-import { toast } from '../../store/toast-store';
 import { copyLink, inviteUrl } from './invite-link';
 import { InviteLinkBox } from './InviteLinkBox';
 
@@ -58,6 +55,7 @@ function InviteForm({
   project: InviteModalProps['project'];
   onDone: () => void;
 }) {
+  const inviteMember = useAppStore((state) => state.inviteMember);
   const [email, setEmail] = useState('');
   // A mistake shows once the form was sent, and then follows the typing.
   const [tried, setTried] = useState(false);
@@ -84,44 +82,30 @@ function InviteForm({
     setRefused(null);
     if (error) return emailRef.current?.focus();
     setBusy(true);
-    try {
-      const result = await membersApi.inviteMember(project.id, {
-        email: email.trim(),
-        role: 'editor',
-      });
-      if (result.member) {
-        toast.success('Invitation sent', {
-          description: `${result.member.name} can now edit “${project.name}”.`,
-        });
-      }
-      // This tab isn't told of its own change (live-sync): load the list here if it is shown.
-      const { membersOf, fetchMembers } = useAppStore.getState();
-      if (membersOf === project.id) void fetchMembers(project.id);
-      if (result.invitation && result.token) {
-        // No account yet: nothing is sent to them. The dialog shows the link to pass on; closed
-        // meanwhile, the link is copied (or shown until closed) instead.
-        if (!open.current) {
-          void copyLink(
-            inviteUrl(result.token),
-            `Invite link for ${result.invitation.email} copied`,
-          );
-          return;
-        }
-        setBusy(false);
-        setMade({
-          email: result.invitation.email,
-          url: inviteUrl(result.token),
-          expiresAt: result.invitation.expiresAt,
-        });
+    const answer = await inviteMember(project, email.trim());
+    if ('refused' in answer) {
+      setBusy(false);
+      setRefused(answer.refused);
+      emailRef.current?.select();
+      return;
+    }
+    const { result } = answer;
+    if (result.invitation && result.token) {
+      // No account yet: nothing is sent to them. The dialog shows the link to pass on; closed
+      // meanwhile, the link is copied (or shown until closed) instead.
+      if (!open.current) {
+        void copyLink(inviteUrl(result.token), `Invite link for ${result.invitation.email} copied`);
         return;
       }
-      onDone();
-    } catch (failure) {
       setBusy(false);
-      if (!(failure instanceof ApiError)) console.error(failure);
-      setRefused(failure instanceof ApiError ? failure.message : "Couldn't invite them.");
-      emailRef.current?.select();
+      setMade({
+        email: result.invitation.email,
+        url: inviteUrl(result.token),
+        expiresAt: result.invitation.expiresAt,
+      });
+      return;
     }
+    onDone();
   };
 
   if (made) {
