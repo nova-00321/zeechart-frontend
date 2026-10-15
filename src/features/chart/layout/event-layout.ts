@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
-import type { ProjectEvent } from '../../api/types';
+import type { ProjectEvent } from '../../../api/types';
 import { addDaysIso, leftOfDay, scrollOf } from './chart-axis';
-import { onChartDraw } from './chart-konva';
+import { onChartDraw } from '../konva-patches/chart-konva';
 
 interface Box {
   left: number;

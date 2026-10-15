@@ -1,5 +1,5 @@
-import type { ChartAnchors, CursorAnchor, Placed } from '../live-sync';
-import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from './chart-axis';
+import type { ChartAnchors, CursorAnchor, Placed } from '../../live-sync';
+import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from '../layout/chart-axis';
 
 // The chart's part of the live cursors (see features/live-sync/cursor-anchors.ts): a point over the
 // timeline is sent as a day and a row, a point over the task list as a row, and turned back into a

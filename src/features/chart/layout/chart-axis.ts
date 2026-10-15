@@ -34,7 +34,7 @@ const daysBetween = (from: string, to: string) =>
   Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / 86_400_000);
 
 // A plain date helper, kept with the others in components/ui/calendar.ts.
-export { addDaysIso } from '../../components/ui/calendar';
+export { addDaysIso } from '../../../components/ui/calendar';
 
 /** How far the chart is scrolled, in pixels. */
 export function scrollOf(instance: unknown): { x: number; y: number } {

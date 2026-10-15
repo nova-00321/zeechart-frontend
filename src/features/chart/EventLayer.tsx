@@ -3,9 +3,9 @@ import type { ProjectEvent } from '../../api/types';
 import { useAppStore } from '../../store/app-store';
 import Tooltip from '../../components/ui/Tooltip';
 import { PlusIcon } from '../../components/icons/icons';
-import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from './chart-axis';
-import { scrollLeftOf, scrollToPosition, scrollTopOf } from './chart-scroll';
-import type { EventLayout } from './event-layout';
+import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from './layout/chart-axis';
+import { scrollLeftOf, scrollToPosition, scrollTopOf } from './interactions/chart-scroll';
+import type { EventLayout } from './layout/event-layout';
 import { formatDay } from '../tasks';
 
 // The project's events on the chart. They are HTML laid over the chart's canvas, not shapes in it,

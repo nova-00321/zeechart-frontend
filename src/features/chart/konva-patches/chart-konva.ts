@@ -195,6 +195,17 @@ function routeOf(arrow: Konva.Arrow): Points {
 const isLinkLine = (line: Konva.Line) =>
   line.className === 'Line' && (line.getParent()?.id() ?? '').startsWith(LINK_PREFIX);
 
+/**
+ * A link stays where its tasks are. The chart makes both parts of every link draggable (for moving
+ * a link's ends, which the board turns off: `links.move`) and pins a dragged part to the stage's
+ * absolute origin, so dragging a line moved it right by however far the chart was scrolled and left
+ * it apart from its bars. Done at the first draw, before anyone can press the line; a click still
+ * selects it (and opens its control), as before.
+ */
+const keepInPlace = (shape: Konva.Shape) => {
+  if (shape.draggable()) shape.draggable(false);
+};
+
 function patchLinks() {
   const { arrowSceneFunc, lineSceneFunc } = originals();
 
@@ -204,13 +215,17 @@ function patchLinks() {
     this: Konva.Line,
     ctx: Konva.Context,
   ) {
-    if (isLinkLine(this) && !(ctx.canvas as { hitCanvas?: boolean }).hitCanvas) return;
+    if (isLinkLine(this)) {
+      keepInPlace(this);
+      if (!(ctx.canvas as { hitCanvas?: boolean }).hitCanvas) return;
+    }
     return lineSceneFunc.call(this, ctx);
   };
 
   (Konva.Arrow.prototype as unknown as { _sceneFunc: typeof arrowSceneFunc })._sceneFunc =
     function (this: Konva.Arrow, ctx: Konva.Context) {
       const points = this.points();
+      if (isLinkArrow(this)) keepInPlace(this);
       if (!isLinkArrow(this) || points.length < 4) return arrowSceneFunc.call(this, ctx);
       const route = routeOf(this);
 
