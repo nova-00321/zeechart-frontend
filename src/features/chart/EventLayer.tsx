@@ -139,6 +139,9 @@ export function EventStrip({
 }: StripProps) {
   // The event's own dates when its drag began, to tell a real change from a click on the grip.
   const dragFrom = useRef<{ startDate: string; endDate: string } | null>(null);
+  // The dates last shown while an edge is dragged: a move that keeps them sends nothing (#66), as
+  // a new draft re-renders the chart twice (the board, then the events' layout).
+  const shownDraft = useRef<{ startDate: string; endDate: string } | null>(null);
   // A press on the bar itself (not a grip): dragging it moves the whole event, the same number of
   // days at both ends. Without moving it is a click, and opens the editor.
   const bodyDrag = useRef<{
@@ -210,15 +213,22 @@ export function EventStrip({
         startDate: event.startDate.slice(0, 10),
         endDate: event.endDate.slice(0, 10),
       };
+      shownDraft.current = dragFrom.current;
     },
     onPointerMove: (drag: ReactPointerEvent<HTMLElement>) => {
       if (!dragFrom.current) return;
       const draft = draftAt(event, edge, drag);
-      if (draft) onDraft(draft);
+      const shown = shownDraft.current;
+      if (!draft || (draft.startDate === shown?.startDate && draft.endDate === shown.endDate)) {
+        return;
+      }
+      shownDraft.current = draft;
+      onDraft(draft);
     },
     onPointerUp: (drag: ReactPointerEvent<HTMLElement>) => {
       const from = dragFrom.current;
       dragFrom.current = null;
+      shownDraft.current = null;
       if (!from) return;
       drag.currentTarget.releasePointerCapture(drag.pointerId);
       const draft = draftAt(event, edge, drag);
@@ -230,6 +240,7 @@ export function EventStrip({
     },
     onPointerCancel: () => {
       dragFrom.current = null;
+      shownDraft.current = null;
       onDraft(null);
     },
     // A click on a grip is the end of a drag, not a click on the bar: it does not open the editor.

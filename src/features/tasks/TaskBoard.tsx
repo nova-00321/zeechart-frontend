@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TASK_PRIORITY_OPTIONS } from '../../api/task-options';
 import Dropdown from '../../components/ui/Dropdown';
 import Modal from '../../components/ui/Modal';
@@ -39,6 +39,21 @@ function ListSkeleton() {
 }
 
 const NO_SELECTION: ReadonlySet<string> = new Set();
+
+const select = (ids: string[]) => useAppStore.getState().setCheckedTaskIds(ids);
+
+/** The checked tasks at this moment, in list order (only those that still exist). */
+const checkedNow = () => {
+  const { tasks, checkedTaskIds } = useAppStore.getState();
+  const checked = new Set(checkedTaskIds);
+  return tasks.filter((task) => checked.has(task.id)).map((task) => task.id);
+};
+
+/** A menu action on a checked task applies to every checked task; on any other task, to it alone. */
+const targets = (id: string) => {
+  const now = checkedNow();
+  return now.includes(id) ? now : [id];
+};
 
 // The selected project's tasks as a tree: a group is a full-width row with its children nested
 // and indented under it (all shown unless the group is collapsed). Hovering a row reveals its
@@ -83,25 +98,35 @@ export default function TaskBoard() {
   }, [selectedProjectId]);
 
   const tree = useMemo(() => buildTaskTree(tasks), [tasks]);
-  // Only tasks that still exist count (one may have been deleted since it was checked).
+  // Only tasks that still exist count (one may have been deleted since it was checked). A set, so
+  // each row asks in one step whether it is checked (#66).
+  const checkedSet = useMemo(() => new Set(checkedInStore), [checkedInStore]);
   const checkedIds = useMemo(
-    () => tasks.filter((task) => checkedInStore.includes(task.id)).map((task) => task.id),
-    [checkedInStore, tasks],
+    () => tasks.filter((task) => checkedSet.has(task.id)).map((task) => task.id),
+    [checkedSet, tasks],
   );
 
-  const select = (ids: string[]) => useAppStore.getState().setCheckedTaskIds(ids);
-  const toggleChecked = (id: string) =>
-    select(checkedIds.includes(id) ? checkedIds.filter((x) => x !== id) : [...checkedIds, id]);
-  const toggleCollapsed = (id: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  // What a row is given stays the same from one render to the next (TaskRow is memo: checking one
+  // task draws only that row again, #66). Each reads what it needs when it is used.
+  const toggleChecked = useCallback((id: string) => {
+    const now = checkedNow();
+    select(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+  }, []);
+  const toggleCollapsed = useCallback(
+    (id: string) =>
+      setCollapsed((current) => {
+        const next = new Set(current);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const deleteFrom = useCallback((id: string) => setPendingDelete(targets(id)), []);
+  const groupFrom = useCallback((id: string) => setGrouping(targets(id)), []);
+  const duplicate = useCallback((id: string) => void useAppStore.getState().duplicateTask(id), []);
+  const unlock = useCallback((id: string) => void useAppStore.getState().releaseGroup(id), []);
 
-  const { setTasksPriority, duplicateTask, releaseGroup } = useAppStore.getState();
-  // A menu action on a checked task applies to every checked task; on any other task, to it alone.
-  const targets = (id: string) => (checkedIds.includes(id) ? checkedIds : [id]);
+  const { setTasksPriority } = useAppStore.getState();
 
   const renderNodes = (nodes: TaskNode[]) => (
     <ul aria-label="Tasks" className={expanded ? GRID_BIG : GRID}>
@@ -116,16 +141,16 @@ export default function TaskBoard() {
             <TaskRow
               task={task}
               outline={outline}
-              checked={checkedIds.includes(task.id)}
+              checked={checkedSet.has(task.id)}
               childCount={children.length}
               collapsed={isGroup ? isCollapsed : undefined}
-              onToggleCollapsed={isGroup ? () => toggleCollapsed(task.id) : undefined}
+              onToggleCollapsed={isGroup ? toggleCollapsed : undefined}
               onToggleChecked={toggleChecked}
               onEdit={setEditingId}
-              onDelete={(id) => setPendingDelete(targets(id))}
-              onDuplicate={(id) => void duplicateTask(id)}
-              onGroup={(id) => setGrouping(targets(id))}
-              onUnlock={(id) => void releaseGroup(id)}
+              onDelete={deleteFrom}
+              onDuplicate={duplicate}
+              onGroup={groupFrom}
+              onUnlock={unlock}
               readOnly={!canEdit}
             />
             {isGroup && !isCollapsed && children.length > 0 && (
