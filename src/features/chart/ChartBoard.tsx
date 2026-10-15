@@ -32,7 +32,7 @@ import { clearBadgeHover, installChartPatches } from './konva-patches/chart-konv
 import { useChartColors } from './layout/chart-colors';
 import { buildChartData, endMarker, eventsLaneRow, fillerRows } from './layout/chart-data';
 import { HALF_ROW_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT } from './layout/chart-dimensions';
-import { effectiveRange, scaleFor } from './layout/chart-view';
+import { dayWidth, effectiveRange, scaleFor } from './layout/chart-view';
 
 // Rounded links, the lag badge and the names on the bars (see chart-konva.ts).
 installChartPatches();
@@ -91,8 +91,11 @@ export default function ChartBoard({
   const instanceOf = useCallback(() => ganttRef.current?.getInstance() ?? undefined, []);
   const pointer = usePointer();
   const { fitRows, timelineWidth } = useFrameSize(frameRef, rowHeight);
-  // How the timeline counts (days, weeks, months) and how wide a day is, from the zoom.
-  const scale = useMemo(() => scaleFor(zoom, timelineWidth), [zoom, timelineWidth]);
+  // How the timeline counts (days, weeks, months) and how wide a day is, from the zoom. Kept while
+  // the width of a day stays the same (#65): a resize then changes nothing in the chart's options,
+  // which would draw the whole chart anew; the chart fits its canvas to the new size by itself.
+  const perDay = dayWidth(zoom, timelineWidth);
+  const scale = useMemo(() => scaleFor(perDay), [perDay]);
   const data = useMemo(
     () => [
       // The Events row is the first row of the chart; without it the tasks start there.
@@ -145,7 +148,8 @@ export default function ChartBoard({
     reloadFromStore: rows.reloadFromStore,
   });
   const options = useChartOptions({
-    ...{ data, tasks, dependencies, links: linking.links, scale, range, colors, cells },
+    ...{ data, tasks, dependencies, links: linking.links, scale, colors, cells },
+    rangeStart: range.startTime,
     ...{ rowHeight, half, locked, setEditingId, checkedRef: selection.checkedRef },
     ...{ eventsCount: chartEvents.eventsCount, addEvent: chartEvents.addEvent },
     ...{ instanceOf, frameRef, pointer },

@@ -34,7 +34,8 @@ interface ChartOptions {
   /** The links as the chart draws them (see useLinkSelection). */
   links: NonNullable<NonNullable<IOptions['links']>['data']>;
   scale: ReturnType<typeof scaleFor>;
-  range: { startTime: string; endTime: string };
+  /** The first day of the timeline (only it: the range as a whole is a new object on every load). */
+  rangeStart: string;
   colors: ChartColors;
   cells: ReturnType<typeof createCellHost>;
   rowHeight: number;
@@ -55,7 +56,7 @@ interface ChartOptions {
  * useCanvasLabels). A new options object makes the library update the chart.
  */
 export function useChartOptions(input: ChartOptions): IOptions {
-  const { data, tasks, dependencies, links, scale, range, colors, cells } = input;
+  const { data, tasks, dependencies, links, scale, rangeStart, colors, cells } = input;
   const { rowHeight, half, locked, eventsCount, addEvent, setEditingId } = input;
   const { checkedRef, instanceOf, frameRef, pointer } = input;
 
@@ -112,7 +113,7 @@ export function useChartOptions(input: ChartOptions): IOptions {
       // The grid: lines in the strong line color so they read on both the white and the dark card.
       border: { color: colors.lineStrong },
       // Only the start is forced here; the end is held open by the invisible `endMarker` row.
-      chart: { showVerticalLine: true, startTime: range.startTime },
+      chart: { showVerticalLine: true, startTime: rangeStart },
       // An end date is the whole day, so a one-day task fills one cell.
       date: { endOf: 'end' },
       weekend: { show: true, backgroundColor: colors.muted, opacity: 0.12 },
@@ -270,7 +271,7 @@ export function useChartOptions(input: ChartOptions): IOptions {
       scale,
       colors,
       cells,
-      range,
+      rangeStart,
       links,
       eventsCount,
       addEvent,
