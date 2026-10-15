@@ -43,3 +43,9 @@ jobs:
         run: npm run build
         env:
           VITE_API_BASE_URL: http://localhost:3000
+
+      - name: Bundle check
+        # What the sign-in page downloads: no chart library, and under a size budget (#63).
+        run: npm run check:bundle
+        env:
+          VITE_API_BASE_URL: http://localhost:3000
