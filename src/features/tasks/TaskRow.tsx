@@ -231,7 +231,7 @@ export interface TaskRowProps {
   childCount: number;
   /** Only given for groups. */
   collapsed?: boolean;
-  onToggleCollapsed?: () => void;
+  onToggleCollapsed?: (id: string) => void;
   onToggleChecked: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
@@ -358,7 +358,7 @@ function TaskRow({
             aria-expanded={!collapsed}
             aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${task.name}`}
             className={`grid size-5 shrink-0 place-items-center text-ink-muted transition-transform [&>svg]:size-3! ${collapsed ? '' : 'rotate-90'}`}
-            onClick={onToggleCollapsed}
+            onClick={() => onToggleCollapsed?.(task.id)}
           >
             <TriangleRightIcon />
           </button>
