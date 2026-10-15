@@ -4,9 +4,10 @@ import { ApiError, ConflictError } from '../../api/errors';
 import * as dependenciesApi from '../../api/dependencies';
 import * as tasksApi from '../../api/tasks';
 import type { TaskPriority, TaskType } from '../../api/task-options';
-import type { CreateTaskDto, Dependency, Task, UpdateTaskDto } from '../../api/types';
+import type { CreateTaskDto, Dependency, RowChanges, Task, UpdateTaskDto } from '../../api/types';
 import type { LoadStatus } from '../projects';
 import { loadOrder } from '../../store/load-order';
+import { applyRows, noteDeleted, splitWritten } from '../../store/row-changes';
 import { toast } from '../../store/toast-store';
 
 /** The new dates of a task that was moved or resized on the chart ("YYYY-MM-DD"). */
@@ -72,6 +73,12 @@ export interface TaskSlice {
    */
   refreshTasks: (options?: { unlessSaving?: boolean; again?: boolean }) => Promise<boolean>;
   /**
+   * Put the tasks and links a write changed into the lists (backend #75: a write's answer, or a
+   * live message), instead of loading them all again. Only for the project on screen. Resolves
+   * false when there were none to put (the write changed too much to send them): load again then.
+   */
+  applyTaskChanges: (projectId: string, changes: RowChanges | undefined) => boolean;
+  /**
    * Move or resize tasks on the chart. The store changes at once (the bar is already where the
    * user dropped it) and the API is called in the background; if a save fails the task goes back
    * to its old dates and a toast says so. A group moved as a whole takes its tasks with it: the
@@ -124,18 +131,19 @@ function sameTask(a: Task, b: Task): boolean {
 const sameTasks = (a: readonly Task[], b: readonly Task[]) =>
   a.length === b.length && a.every((task, index) => sameTask(task, b[index]!));
 
+const sameLink = (link: Dependency, other: Dependency) =>
+  link.id === other.id &&
+  link.fromTaskId === other.fromTaskId &&
+  link.toTaskId === other.toTaskId &&
+  link.type === other.type &&
+  link.lagDays === other.lagDays;
+
 const sameLinks = (a: readonly Dependency[], b: readonly Dependency[]) =>
-  a.length === b.length &&
-  a.every((link, index) => {
-    const other = b[index]!;
-    return (
-      link.id === other.id &&
-      link.fromTaskId === other.fromTaskId &&
-      link.toTaskId === other.toTaskId &&
-      link.type === other.type &&
-      link.lagDays === other.lagDays
-    );
-  });
+  a.length === b.length && a.every((link, index) => sameLink(link, b[index]!));
+
+/** The order of the links, as the server lists them: oldest first. */
+const byCreation = (a: Dependency, b: Dependency) =>
+  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
 /** The order of a level, as the server keeps it: order, then creation, then id. */
 const byPlace = (a: Task, b: Task) =>
@@ -242,13 +250,15 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     if (get().taskCreating) return refusedWhileBusy(null);
     set({ taskCreating: true });
     try {
-      const task = await tasksApi.createTask(input);
+      const [task, changes] = splitWritten(await tasksApi.createTask(input));
       set((state) => ({
         // The new task goes last (the server gives it the next order), but only if that
         // project's list is the one on screen.
         tasks: state.tasksProjectId === task.projectId ? [...state.tasks, task] : state.tasks,
         taskCreating: false,
       }));
+      // A group it went into was fitted to it (backend #75: the rows the write changed).
+      get().applyTaskChanges(task.projectId, changes);
       toast.success('Task added', { description: `“${task.name}” was added.` });
       return task;
     } catch (error) {
@@ -262,10 +272,12 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
 
   updateTask: async (id, patch, failure) => {
     try {
-      const saved = await tasksApi.updateTask(id, patch);
+      const [saved, changes] = splitWritten(await tasksApi.updateTask(id, patch));
       set((state) => ({ tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) }));
-      // New dates can move other tasks (a group's tasks, the successors of a linked task).
+      // New dates can move other tasks (a group's tasks, the successors of a linked task): the
+      // answer has them (backend #75). When it doesn't (too many), they are loaded again.
       if (
+        !get().applyTaskChanges(saved.projectId, changes) &&
         (patch.startDate || patch.endDate) &&
         (saved.type === 'group' || saved.parentId || get().dependencies.length > 0)
       ) {
@@ -317,6 +329,23 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       console.error(error);
       return false;
     }
+  },
+
+  applyTaskChanges: (projectId, changes) => {
+    if (!changes) return false;
+    if (get().tasksProjectId !== projectId) return true;
+    noteDeleted([...(changes.tasks?.delete ?? []), ...(changes.dependencies?.delete ?? [])]);
+    set((state) => {
+      const tasks = applyRows(state.tasks, changes.tasks, { same: sameTask, order: byPlace });
+      const dependencies = applyRows(state.dependencies, changes.dependencies, {
+        same: sameLink,
+        order: byCreation,
+      });
+      return tasks === state.tasks && dependencies === state.dependencies
+        ? state
+        : { tasks, dependencies };
+    });
+    return true;
   },
 
   moveTasks: (changes) => {
@@ -402,12 +431,18 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
 
     // What the server has taken so far, in the order it took it.
     const done: TaskDates[] = [];
+    // The rows each save changed (backend #75), in the order the answers came; undefined: too many.
+    const written: (RowChanges | undefined)[] = [];
+    const projectId = get().tasksProjectId;
     const save = async (move: TaskDates) => {
-      const saved = await tasksApi.updateTask(move.id, {
-        startDate: move.startDate,
-        endDate: move.endDate,
-      });
+      const [saved, changes] = splitWritten(
+        await tasksApi.updateTask(move.id, {
+          startDate: move.startDate,
+          endDate: move.endDate,
+        }),
+      );
       done.push(move);
+      written.push(changes);
       if (!newest(move.id)) return;
       set((state) => {
         const shown = state.tasks.find((task) => task.id === saved.id);
@@ -489,9 +524,15 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       return false;
     })();
     // The server may have moved more than was sent: tasks that follow a moved one through a
-    // dependency, a move held back by a link, a group's tasks. After a failure, part of the drag
-    // may have been saved, so the stored dates are loaded again.
+    // dependency, a move held back by a link, a group's tasks. Each answer says which (backend
+    // #75): put in once every save has answered and no other save of this tab is out (a newer drag
+    // of the same task would otherwise be drawn back for a moment). Otherwise, and after a failure
+    // (part of the drag may have been saved), the stored dates are loaded again.
     void saves.then((saved) => {
+      if (saved && projectId && written.every(Boolean) && !savesInFlight()) {
+        for (const changes of written) get().applyTaskChanges(projectId, changes);
+        return;
+      }
       if (!saved || get().dependencies.length > 0 || shifts.size > 0 || fitted.length > 0) {
         void get().refreshTasks();
       }
@@ -530,9 +571,10 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       }),
     }));
     try {
-      await tasksApi.moveTask(id, parentId, index);
-      // The groups it left and joined were fitted to their tasks: show the stored dates.
-      await get().refreshTasks();
+      const [, changes] = splitWritten(await tasksApi.moveTask(id, parentId, index));
+      // The groups it left and joined were fitted to their tasks, and its level numbered again:
+      // the answer has them (backend #75); otherwise the stored ones are loaded.
+      if (!get().applyTaskChanges(task.projectId, changes)) await get().refreshTasks();
       return true;
     } catch (error) {
       // Back where they were: only what this move changed (their place, its group, and the type of
@@ -559,10 +601,10 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
 
   changeTaskType: async (id, type) => {
     try {
-      const saved = await tasksApi.changeTaskType(id, type);
+      const [saved, changes] = splitWritten(await tasksApi.changeTaskType(id, type));
       set((state) => ({ tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) }));
       // A milestone is one day: its end (and the groups around it) may have changed.
-      await get().refreshTasks();
+      if (!get().applyTaskChanges(saved.projectId, changes)) await get().refreshTasks();
       return true;
     } catch (error) {
       toast.error("Couldn't change the type", {
@@ -578,24 +620,29 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     if (!root || !tasksProjectId) return false;
     if (tasksBusy) return refusedWhileBusy(false);
     set({ tasksBusy: true });
+    // The rows each save changed (backend #75); undefined: too many to send.
+    const written: (RowChanges | undefined)[] = [];
     // Parents are created before their children, so the copies can point at the new parent ids.
     const copyTree = async (
       source: Task,
       parentId: string | null,
       name: string,
     ): Promise<string> => {
-      const copy = await tasksApi.createTask({
-        name,
-        description: source.description ?? undefined,
-        type: source.type as TaskType,
-        startDate: source.startDate.slice(0, 10),
-        endDate: source.endDate.slice(0, 10),
-        progress: source.progress,
-        priority: source.priority as TaskPriority,
-        color: source.color,
-        projectId: tasksProjectId,
-        parentId,
-      });
+      const [copy, changes] = splitWritten(
+        await tasksApi.createTask({
+          name,
+          description: source.description ?? undefined,
+          type: source.type as TaskType,
+          startDate: source.startDate.slice(0, 10),
+          endDate: source.endDate.slice(0, 10),
+          progress: source.progress,
+          priority: source.priority as TaskPriority,
+          color: source.color,
+          projectId: tasksProjectId,
+          parentId,
+        }),
+      );
+      written.push(changes);
       if (get().tasksProjectId === tasksProjectId) {
         set((state) => ({ tasks: [...state.tasks, copy] }));
       }
@@ -609,8 +656,14 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       // Right after the original, not at the end of the list.
       const level = tasks.filter((task) => task.parentId === root.parentId).sort(byPlace);
       const after = level.findIndex((task) => task.id === root.id) + 1;
-      await tasksApi.moveTask(copyId, root.parentId, after);
-      await get().refreshTasks();
+      written.push(splitWritten(await tasksApi.moveTask(copyId, root.parentId, after))[1]);
+      // The groups the copies went into, and the level numbered again (backend #75); otherwise
+      // the stored tasks are loaded again.
+      if (written.every(Boolean)) {
+        for (const changes of written) get().applyTaskChanges(tasksProjectId, changes);
+      } else {
+        await get().refreshTasks();
+      }
       set({ tasksBusy: false });
       toast.success('Task duplicated');
       return true;
@@ -634,6 +687,8 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
         await tasksApi.setTaskParent(child.id, group.parentId);
       }
       await tasksApi.deleteTask(id);
+      noteDeleted([id]);
+      // A delete answers with no rows (204): the list is loaded again.
       const fresh = await tasksApi.listTasks(tasksProjectId);
       if (get().tasksProjectId === tasksProjectId) {
         // Its links went with it (the server deletes them): not left pointing at nothing.
@@ -688,6 +743,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
       }),
     );
     for (const id of gone) deletedHere.add(id);
+    noteDeleted(gone);
     set((state) => ({
       dependencies: state.dependencies.filter(
         (link) => !gone.has(link.fromTaskId) && !gone.has(link.toTaskId),
@@ -722,7 +778,9 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     );
     const updated = new Map<string, Task>();
     for (const result of results) {
-      if (result.status === 'fulfilled') updated.set(result.value.id, result.value);
+      // A priority moves nothing else: only the row itself is kept (without its `changes`).
+      if (result.status === 'fulfilled')
+        updated.set(result.value.id, splitWritten(result.value)[0]);
     }
     set((state) => ({
       tasks: state.tasks.map((task) => updated.get(task.id) ?? task),
@@ -764,27 +822,40 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     const days = (task: Task) => [task.startDate.slice(0, 10), task.endDate.slice(0, 10)] as const;
     try {
       // The group covers every member's dates (ISO dates sort as text).
-      const group = await tasksApi.createTask({
-        name,
-        type: 'group',
-        projectId: tasksProjectId,
-        color: first.color,
-        // Where its first member was, so the group does not jump to the end of the list.
-        order: Math.min(...members.map((task) => task.order)),
-        startDate: members.map((task) => days(task)[0]).sort()[0] ?? days(first)[0],
-        endDate:
-          members
-            .map((task) => days(task)[1])
-            .sort()
-            .reverse()[0] ?? days(first)[1],
-      });
+      const [group, created] = splitWritten(
+        await tasksApi.createTask({
+          name,
+          type: 'group',
+          projectId: tasksProjectId,
+          color: first.color,
+          // Where its first member was, so the group does not jump to the end of the list.
+          order: Math.min(...members.map((task) => task.order)),
+          startDate: members.map((task) => days(task)[0]).sort()[0] ?? days(first)[0],
+          endDate:
+            members
+              .map((task) => days(task)[1])
+              .sort()
+              .reverse()[0] ?? days(first)[1],
+        }),
+      );
       made = true;
       const results = await Promise.allSettled(
         members.map((task) => tasksApi.setTaskParent(task.id, group.id)),
       );
-      // Several tasks changed at once; reload the list rather than patching it by hand.
-      const fresh = await tasksApi.listTasks(tasksProjectId);
-      if (get().tasksProjectId === tasksProjectId) set({ tasks: fresh });
+      // Several tasks changed at once: the rows each write changed (backend #75), or, when one
+      // couldn't send them (or failed), the list loaded again.
+      const written = [
+        created,
+        ...results.map((result) =>
+          result.status === 'fulfilled' ? splitWritten(result.value)[1] : undefined,
+        ),
+      ];
+      if (written.every(Boolean)) {
+        for (const changes of written) get().applyTaskChanges(tasksProjectId, changes);
+      } else {
+        const fresh = await tasksApi.listTasks(tasksProjectId);
+        if (get().tasksProjectId === tasksProjectId) set({ tasks: fresh });
+      }
       set({ tasksBusy: false });
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) {

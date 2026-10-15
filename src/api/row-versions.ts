@@ -56,10 +56,33 @@ const ROW =
 /** Remembers the version of every row in an answer (a row, or a list of rows). */
 function remember(body: unknown) {
   for (const row of Array.isArray(body) ? body : [body]) {
-    const item = row as { id?: unknown; version?: unknown } | null;
+    const item = row as { id?: unknown; version?: unknown; changes?: unknown } | null;
     if (item && typeof item.id === 'string' && typeof item.version === 'number') {
       seen.set(item.id, item.version);
     }
+    // A write's answer also carries the other rows it changed (backend #75).
+    if (item && !Array.isArray(body)) rememberChanges(item.changes);
+  }
+}
+
+/**
+ * Remembers the versions of the rows a write changed (its answer's `changes`, or a live message's):
+ * the next save of one of them is made from that version. Only ever upward: a message that comes
+ * late can't make a newer version look older.
+ */
+export function rememberChanges(changes: unknown) {
+  if (!changes || typeof changes !== 'object') return;
+  const kinds = changes as Record<string, { upsert?: unknown } | undefined>;
+  for (const rows of [kinds.tasks?.upsert, kinds.dependencies?.upsert, kinds.events?.upsert]) {
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows as { id?: unknown; version?: unknown }[]) {
+      if (typeof row?.id !== 'string' || typeof row.version !== 'number') continue;
+      if (row.version >= (seen.get(row.id) ?? 0)) seen.set(row.id, row.version);
+    }
+  }
+  const project = (changes as { project?: { id?: unknown; version?: unknown } }).project;
+  if (typeof project?.id === 'string' && typeof project.version === 'number') {
+    if (project.version >= (seen.get(project.id) ?? 0)) seen.set(project.id, project.version);
   }
 }
 

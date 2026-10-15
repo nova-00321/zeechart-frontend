@@ -2,8 +2,9 @@ import type { StateCreator } from 'zustand';
 import { savesInFlight, savesStarted } from '../../api/client';
 import * as eventsApi from '../../api/events';
 import { ApiError } from '../../api/errors';
-import type { CreateEventDto, ProjectEvent, UpdateEventDto } from '../../api/types';
+import type { CreateEventDto, ProjectEvent, RowChanges, UpdateEventDto } from '../../api/types';
 import { loadOrder } from '../../store/load-order';
+import { applyRows, noteDeleted, splitWritten } from '../../store/row-changes';
 import { toast } from '../../store/toast-store';
 
 export interface EventSlice {
@@ -22,6 +23,12 @@ export interface EventSlice {
   refreshEvents: () => Promise<boolean>;
   /** Forget the events, for when no project is selected. */
   clearEvents: () => void;
+  /**
+   * Put the events a write changed into the list (backend #75: a write's answer, or a live
+   * message), instead of loading them all again. Only for the project on screen. Resolves false
+   * when there were none to put (load again then).
+   */
+  applyEventChanges: (projectId: string, changes: RowChanges | undefined) => boolean;
   /** Each of these resolves true when it worked; a failure is reported with a toast. */
   createEvent: (input: CreateEventDto) => Promise<boolean>;
   updateEvent: (id: string, patch: UpdateEventDto) => Promise<boolean>;
@@ -37,6 +44,14 @@ function messageOf(error: unknown, fallback: string): string {
 
 const byStart = (a: ProjectEvent, b: ProjectEvent) =>
   a.startDate.localeCompare(b.startDate) || a.createdAt.localeCompare(b.createdAt);
+
+/** Two copies of an event that show the same (an answer differs only in when it was saved). */
+const sameEvent = (a: ProjectEvent, b: ProjectEvent) =>
+  a.id === b.id &&
+  a.name === b.name &&
+  a.color === b.color &&
+  a.startDate.slice(0, 10) === b.startDate.slice(0, 10) &&
+  a.endDate.slice(0, 10) === b.endDate.slice(0, 10);
 
 // The loads of the event list (fetchEvents and refreshEvents alike): a late, older answer is dropped.
 const eventLoads = loadOrder();
@@ -99,9 +114,20 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
 
   clearEvents: () => set({ events: [], eventsProjectId: null, eventsFailed: false }),
 
+  applyEventChanges: (projectId, changes) => {
+    if (!changes) return false;
+    if (get().eventsProjectId !== projectId) return true;
+    noteDeleted(changes.events?.delete ?? []);
+    set((state) => {
+      const events = applyRows(state.events, changes.events, { same: sameEvent, order: byStart });
+      return events === state.events ? state : { events };
+    });
+    return true;
+  },
+
   createEvent: async (input) => {
     try {
-      const event = await eventsApi.createEvent(input);
+      const [event] = splitWritten(await eventsApi.createEvent(input));
       set((state) =>
         state.eventsProjectId === event.projectId
           ? { events: [...state.events, event].sort(byStart) }
@@ -118,7 +144,7 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
 
   updateEvent: async (id, patch) => {
     try {
-      const saved = await eventsApi.updateEvent(id, patch);
+      const [saved] = splitWritten(await eventsApi.updateEvent(id, patch));
       set((state) => ({
         events: state.events.map((event) => (event.id === saved.id ? saved : event)).sort(byStart),
       }));
@@ -134,6 +160,7 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
   deleteEvent: async (id) => {
     try {
       await eventsApi.deleteEvent(id);
+      noteDeleted([id]);
       set((state) => ({ events: state.events.filter((event) => event.id !== id) }));
       return true;
     } catch (error) {

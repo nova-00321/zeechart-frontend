@@ -3,7 +3,7 @@ import { savesInFlight, savesStarted } from '../../api/client';
 import { currentSession } from '../../api/session';
 import { ApiError, ConflictError } from '../../api/errors';
 import * as projectsApi from '../../api/projects';
-import type { Project } from '../../api/types';
+import type { Project, RowChanges } from '../../api/types';
 import { loadOrder } from '../../store/load-order';
 import { toast } from '../../store/toast-store';
 
@@ -32,6 +32,11 @@ export interface ProjectSlice {
    * not dropped for a save, as `refreshProjects` may be. Resolves false when it failed.
    */
   loadProjectsNow: () => Promise<boolean>;
+  /**
+   * A project's own fields after someone's write (backend #75: a live message), merged into its
+   * entry in the list (your role in it stays). Resolves false when there were none (load again).
+   */
+  applyProjectFields: (fields: RowChanges['project']) => boolean;
   createProject: (name: string) => Promise<boolean>;
   selectProject: (id: string | null) => void;
   /** Give a project a new name (owners). Resolves true on success; a failure is a toast. */
@@ -158,6 +163,25 @@ export const createProjectSlice: StateCreator<ProjectSlice> = (set, get) => {
     },
 
     loadProjectsNow: () => load(null),
+
+    applyProjectFields: (fields) => {
+      if (!fields) return false;
+      set((state) => {
+        const shown = state.projects.find((project) => project.id === fields.id);
+        // Not in the list (none of yours), or not newer than what is shown: nothing to change.
+        if (!shown || fields.version < shown.version) return state;
+        const next = { ...shown, ...fields, description: fields.description ?? undefined };
+        const same =
+          next.name === shown.name &&
+          next.description === shown.description &&
+          next.archived === shown.archived;
+        if (same && next.version === shown.version) return state;
+        return {
+          projects: state.projects.map((project) => (project.id === fields.id ? next : project)),
+        };
+      });
+      return true;
+    },
 
     createProject: async (name) => {
       if (get().creating) return false;

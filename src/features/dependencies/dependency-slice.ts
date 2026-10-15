@@ -1,7 +1,8 @@
 import type { StateCreator } from 'zustand';
 import * as dependenciesApi from '../../api/dependencies';
 import { ApiError } from '../../api/errors';
-import type { Dependency, DependencyType, UpdateDependencyDto } from '../../api/types';
+import type { Dependency, DependencyType, RowChanges, UpdateDependencyDto } from '../../api/types';
+import { noteDeleted, splitWritten } from '../../store/row-changes';
 
 // The links between the shown project's tasks (the chart's arrows), and changing them. The list
 // is loaded together with the tasks (features/tasks/task-slice.ts: fetchTasks, refreshTasks),
@@ -30,6 +31,7 @@ export interface DependencySlice {
 interface TasksState {
   tasksProjectId: string | null;
   refreshTasks: (options?: { unlessSaving?: boolean }) => Promise<boolean>;
+  applyTaskChanges: (projectId: string, changes: RowChanges | undefined) => boolean;
 }
 
 /** User-facing text for an error. Anything that isn't an ApiError is a bug: log it, show the fallback. */
@@ -49,19 +51,22 @@ export const createDependencySlice: StateCreator<
 
   createDependency: async (fromId, toId, type = 'FS', lagDays = 0) => {
     try {
-      const link = await dependenciesApi.createDependency({
-        fromTaskId: fromId,
-        toTaskId: toId,
-        type,
-        lagDays,
-      });
+      const [link, changes] = splitWritten(
+        await dependenciesApi.createDependency({
+          fromTaskId: fromId,
+          toTaskId: toId,
+          type,
+          lagDays,
+        }),
+      );
       set((state) =>
         state.tasksProjectId === link.projectId
           ? { dependencies: [...state.dependencies, link] }
           : state,
       );
-      // A successor that was too early has been moved by the server.
-      void get().refreshTasks();
+      // A successor that was too early has been moved by the server: the answer has it (backend
+      // #75), or the tasks are loaded again.
+      if (!get().applyTaskChanges(link.projectId, changes)) void get().refreshTasks();
       return null;
     } catch (error) {
       return messageOf(error, "Couldn't link the tasks. Try again.");
@@ -70,11 +75,11 @@ export const createDependencySlice: StateCreator<
 
   updateDependency: async (id, patch) => {
     try {
-      const saved = await dependenciesApi.updateDependency(id, patch);
+      const [saved, changes] = splitWritten(await dependenciesApi.updateDependency(id, patch));
       set((state) => ({
         dependencies: state.dependencies.map((link) => (link.id === saved.id ? saved : link)),
       }));
-      void get().refreshTasks();
+      if (!get().applyTaskChanges(saved.projectId, changes)) void get().refreshTasks();
       return null;
     } catch (error) {
       return messageOf(error, "Couldn't change the link. Try again.");
@@ -84,6 +89,7 @@ export const createDependencySlice: StateCreator<
   removeDependency: async (id) => {
     try {
       await dependenciesApi.deleteDependency(id);
+      noteDeleted([id]);
       set((state) => ({ dependencies: state.dependencies.filter((link) => link.id !== id) }));
       return null;
     } catch (error) {

@@ -11,25 +11,6 @@ import type {
   MemberRole,
 } from './types';
 
-/**
- * POST /projects/:id/members: add someone who has an account, by the email they signed up with
- * (an editor unless `role` says otherwise). Only a project's owners may.
- */
-export async function addMember(projectId: string, body: AddMemberDto): Promise<Member> {
-  const { data, error, response } = await request(() =>
-    api.POST('/projects/{id}/members', { params: { path: { id: projectId } }, body }),
-  );
-  if (data === undefined) {
-    // 404: no account with that email; 409: already a member. The server says which, by name.
-    const message =
-      response.status === 404 || response.status === 409
-        ? (messageFromBody(error) ?? "Couldn't invite them.")
-        : failureMessage(response.status, error, "Couldn't invite them.");
-    throw new ApiError(message, response.status);
-  }
-  return data;
-}
-
 /** GET /projects/:id/members: everyone in the project, with their roles, in the order they joined. */
 export async function listMembers(projectId: string): Promise<Member[]> {
   const { data, error, response } = await request(() =>

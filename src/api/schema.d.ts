@@ -4,22 +4,6 @@
  */
 
 export interface paths {
-  '/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['App_getHello'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/auth/signup': {
     parameters: {
       query?: never;
@@ -48,6 +32,26 @@ export interface paths {
     put?: never;
     /** Sign in. 401 for a wrong email or password (the same message for both). */
     post: operations['Auth_signIn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/signout-all': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign out of every device: all tokens made so far stop working (this one too), and the account's
+     *     open live connections are closed. 204. Signing in again makes a new token.
+     */
+    post: operations['Auth_signOutEverywhere'];
     delete?: never;
     options?: never;
     head?: never;
@@ -197,11 +201,7 @@ export interface paths {
     /** The project's members and their roles, in the order they joined. */
     get: operations['ProjectMembers_list'];
     put?: never;
-    /**
-     * Add someone who has an account, by the email they signed up with (404 when no one has, 409
-     *     when they are already a member). An editor unless `role` says otherwise.
-     */
-    post: operations['ProjectMembers_add'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -489,6 +489,44 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/projects/{id}/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What Undo and Redo would do now (null: nothing), for the buttons. */
+    get: operations['Undo_state'];
+    put?: never;
+    /**
+     * Undo your last change here (from any tab or device). 409 when there is none, or when someone
+     *     changed what it changed since (nothing is overwritten).
+     */
+    post: operations['Undo_undo'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/projects/{id}/redo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Redo what your last undo reverted. 409 when there is none, or it no longer fits. */
+    post: operations['Undo_redo'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/projects/{id}/versions': {
     parameters: {
       query?: never;
@@ -496,7 +534,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The project's versions, newest first (without their contents). */
+    /**
+     * The project's versions, newest first (without their contents), 50 at a time (up to 100 with
+     *     `limit`). For the next page, pass the id of the last one as `before`.
+     */
     get: operations['ProjectVersions_list'];
     put?: never;
     /** "Save a version now": the project as it is. */
@@ -560,44 +601,6 @@ export interface paths {
      *     versions go, except starred and manually saved ones.
      */
     post: operations['Versions_restore'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/projects/{id}/undo': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** What Undo and Redo would do now (null: nothing), for the buttons. */
-    get: operations['Undo_state'];
-    put?: never;
-    /**
-     * Undo your last change here (from any tab or device). 409 when there is none, or when someone
-     *     changed what it changed since (nothing is overwritten).
-     */
-    post: operations['Undo_undo'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/projects/{id}/redo': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Redo what your last undo reverted. 409 when there is none, or it no longer fits. */
-    post: operations['Undo_redo'];
     delete?: never;
     options?: never;
     head?: never;
@@ -684,6 +687,11 @@ export interface components {
       email: string;
       /** @description The scrypt hash (see password.ts). Never selected unless asked for, never sent. */
       passwordHash: string;
+      /**
+       * @description Raised to end every sign-in of this account at once (sign out everywhere): a token carries the
+       *     number it was made with and works only while it is still the account's (see token.ts).
+       */
+      tokenVersion: number;
       /** Format: date-time */
       createdAt: string;
       /** Format: date-time */
@@ -744,6 +752,37 @@ export interface components {
       updatedAt: string;
       project: components['schemas']['Project'];
     };
+    TaskChangesDto: {
+      /** @description The rows it created or changed, as the REST API returns them */
+      upsert: components['schemas']['Task'][];
+      /** @description The ids of the rows it deleted */
+      delete: string[];
+    };
+    DependencyChangesDto: {
+      /** @description The rows it created or changed, as the REST API returns them */
+      upsert: components['schemas']['TaskDependency'][];
+      /** @description The ids of the rows it deleted */
+      delete: string[];
+    };
+    EventChangesDto: {
+      /** @description The rows it created or changed, as the REST API returns them */
+      upsert: components['schemas']['ProjectEvent'][];
+      /** @description The ids of the rows it deleted */
+      delete: string[];
+    };
+    ProjectFieldsDto: {
+      description: string | null;
+      id: string;
+      name: string;
+      archived: boolean;
+      version: number;
+    };
+    RowChangesDto: {
+      tasks?: components['schemas']['TaskChangesDto'];
+      dependencies?: components['schemas']['DependencyChangesDto'];
+      events?: components['schemas']['EventChangesDto'];
+      project?: components['schemas']['ProjectFieldsDto'];
+    };
     CreateEventDto: {
       name: string;
       /** @description A hex color such as "#e5484d". */
@@ -763,6 +802,40 @@ export interface components {
       startDate?: string;
       /** @description "YYYY-MM-DD": the last day. Must not be before startDate. */
       endDate?: string;
+    };
+    ConflictAuthorDto: {
+      id: string;
+      name: string;
+    };
+    ConflictDetailsDto: {
+      /** @enum {boolean} */
+      conflict: true;
+      /** @description The row as it is now; null when it was deleted. */
+      current: {
+        [key: string]: unknown;
+      } | null;
+      /** @description The fields someone else changed since the version the write was made from. */
+      fields: string[];
+      /** @description Who changed them; null when that account is gone. */
+      changedBy: components['schemas']['ConflictAuthorDto'] | null;
+      /** @description Its version now: send it as `If-Match` to save over it. */
+      version: number | null;
+    };
+    ConflictErrorDto: {
+      /**
+       * @description The status's name in capitals: "BAD_REQUEST", "NOT_FOUND", "CONFLICT"...
+       * @example NOT_FOUND
+       */
+      error: string;
+      /** @description What went wrong, for a person; a list for invalid input (one line per field). */
+      message: string | string[];
+      details: components['schemas']['ConflictDetailsDto'];
+      /** @description The HTTP status, again. */
+      statusCode: number;
+      /** @description The path that was called. */
+      path: string;
+      /** @description When it happened (ISO 8601). */
+      timestamp: string;
     };
     CreateProjectDto: {
       /** @description Trimmed; a name of only spaces is refused. At most 255 characters. */
@@ -814,19 +887,6 @@ export interface components {
       /** Format: date-time */
       joinedAt: string;
     };
-    AddMemberDto: {
-      /**
-       * @description Their role; editor when left out.
-       * @default editor
-       */
-      role: components['schemas']['MemberRole'];
-      /**
-       * Format: email
-       * @description The email they signed up with. Trimmed and lower-cased, as on sign-up. (Names are not unique,
-       *     so a member is found by email only.)
-       */
-      email: string;
-    };
     ChangeRoleDto: {
       role: components['schemas']['MemberRole'];
     };
@@ -845,6 +905,19 @@ export interface components {
        * @description Its link works until then.
        */
       expiresAt: string;
+    };
+    AddMemberDto: {
+      /**
+       * @description Their role; editor when left out.
+       * @default editor
+       */
+      role: components['schemas']['MemberRole'];
+      /**
+       * Format: email
+       * @description The email they signed up with. Trimmed and lower-cased, as on sign-up. (Names are not unique,
+       *     so a member is found by email only.)
+       */
+      email: string;
     };
     InviteResultDto: {
       /** @enum {string} */
@@ -1047,6 +1120,14 @@ export interface components {
       /** @description What could not be brought back (a link to a task that is gone, a group that is gone). */
       skipped: string[];
     };
+    UndoStepDto: {
+      batchId: string;
+      summary: string;
+    };
+    UndoStateDto: {
+      undo: components['schemas']['UndoStepDto'] | null;
+      redo: components['schemas']['UndoStepDto'] | null;
+    };
     /** @enum {string} */
     VersionKind: 'auto' | 'manual' | 'before-restore';
     VersionSummaryDto: {
@@ -1089,14 +1170,6 @@ export interface components {
       /** @description The version the replaced state was kept as (null: a version already held it). */
       savedAs: number | null;
     };
-    UndoStepDto: {
-      batchId: string;
-      summary: string;
-    };
-    UndoStateDto: {
-      undo: components['schemas']['UndoStepDto'] | null;
-      redo: components['schemas']['UndoStepDto'] | null;
-    };
   };
   responses: never;
   parameters: never;
@@ -1106,25 +1179,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  App_getHello: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': string;
-        };
-      };
-    };
-  };
   Auth_signUp: {
     parameters: {
       query?: never;
@@ -1168,6 +1222,23 @@ export interface operations {
         content: {
           'application/json': components['schemas']['AuthResponseDto'];
         };
+      };
+    };
+  };
+  Auth_signOutEverywhere: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -1243,12 +1314,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The ProjectEvent, with every row the write changed */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ProjectEvent'];
+          'application/json': components['schemas']['ProjectEvent'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
         };
       };
     };
@@ -1256,7 +1330,10 @@ export interface operations {
   Events_remove: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1270,12 +1347,24 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
+        };
+      };
     };
   };
   Events_update: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1287,12 +1376,24 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The ProjectEvent, with every row the write changed */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ProjectEvent'];
+          'application/json': components['schemas']['ProjectEvent'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1363,7 +1464,10 @@ export interface operations {
   Projects_remove: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1377,12 +1481,24 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
+        };
+      };
     };
   };
   Projects_update: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1402,12 +1518,24 @@ export interface operations {
           'application/json': components['schemas']['MyProjectDto'];
         };
       };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
+        };
+      };
     };
   };
   Projects_archive: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1421,6 +1549,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MyProjectDto'];
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1428,7 +1565,10 @@ export interface operations {
   Projects_reopen: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1442,6 +1582,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MyProjectDto'];
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1463,31 +1612,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MemberDto'][];
-        };
-      };
-    };
-  };
-  ProjectMembers_add: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AddMemberDto'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MemberDto'];
         };
       };
     };
@@ -1702,12 +1826,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The Task, with every row the write changed */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Task'];
+          'application/json': components['schemas']['Task'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
         };
       };
     };
@@ -1715,7 +1842,10 @@ export interface operations {
   Task_remove: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1729,12 +1859,24 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
+        };
+      };
     };
   };
   Task_update: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1746,12 +1888,24 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The Task, with every row the write changed */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Task'];
+          'application/json': components['schemas']['Task'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1759,7 +1913,10 @@ export interface operations {
   Task_setParent: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1771,12 +1928,24 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The Task, with every row the write changed */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Task'];
+          'application/json': components['schemas']['Task'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1784,7 +1953,10 @@ export interface operations {
   Task_move: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1796,12 +1968,24 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The Task, with every row the write changed */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Task'];
+          'application/json': components['schemas']['Task'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1809,7 +1993,10 @@ export interface operations {
   Task_changeType: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1821,12 +2008,24 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The Task, with every row the write changed */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Task'];
+          'application/json': components['schemas']['Task'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1865,12 +2064,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The TaskDependency, with every row the write changed */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['TaskDependency'];
+          'application/json': components['schemas']['TaskDependency'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
         };
       };
     };
@@ -1878,7 +2080,10 @@ export interface operations {
   Dependency_remove: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1892,12 +2097,24 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
+        };
+      };
     };
   };
   Dependency_update: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description The version of the row this change was made from (as the API last gave it). Without it, nothing is checked. */
+        'If-Match'?: string;
+      };
       path: {
         id: string;
       };
@@ -1909,12 +2126,24 @@ export interface operations {
       };
     };
     responses: {
+      /** @description The TaskDependency, with every row the write changed */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['TaskDependency'];
+          'application/json': components['schemas']['TaskDependency'] & {
+            changes?: components['schemas']['RowChangesDto'];
+          };
+        };
+      };
+      /** @description Someone else changed the same fields since that version: nothing was saved */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConflictErrorDto'];
         };
       };
     };
@@ -1922,7 +2151,7 @@ export interface operations {
   ProjectRevisions_list: {
     parameters: {
       query?: {
-        /** @description The id of the last revision of the previous page: the next page goes on after it. */
+        /** @description The id of the last item of the previous page: the next page goes on after it. */
         before?: string;
         /** @description How many: 50 when left out, at most 100. */
         limit?: number;
@@ -1966,9 +2195,77 @@ export interface operations {
       };
     };
   };
-  ProjectVersions_list: {
+  Undo_state: {
     parameters: {
       query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStateDto'];
+        };
+      };
+    };
+  };
+  Undo_undo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStepDto'];
+        };
+      };
+    };
+  };
+  Undo_redo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UndoStepDto'];
+        };
+      };
+    };
+  };
+  ProjectVersions_list: {
+    parameters: {
+      query?: {
+        /** @description The id of the last item of the previous page: the next page goes on after it. */
+        before?: string;
+        /** @description How many: 50 when left out, at most 100. */
+        limit?: number;
+      };
       header?: never;
       path: {
         id: string;
@@ -1998,6 +2295,16 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Nothing changed since the newest version: that one, kept as saved by hand */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VersionDto'];
+        };
+      };
+      /** @description A new version */
       201: {
         headers: {
           [name: string]: unknown;
@@ -2092,69 +2399,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RestoreVersionResultDto'];
-        };
-      };
-    };
-  };
-  Undo_state: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UndoStateDto'];
-        };
-      };
-    };
-  };
-  Undo_undo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UndoStepDto'];
-        };
-      };
-    };
-  };
-  Undo_redo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UndoStepDto'];
         };
       };
     };
