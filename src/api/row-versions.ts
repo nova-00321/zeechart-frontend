@@ -1,6 +1,6 @@
-import { api, API_BASE_URL } from './client';
-// Its middleware first: the sign-in token is on a request before this one sees it.
-import './session';
+import type { Middleware } from 'openapi-fetch';
+import { api, API_BASE_URL } from './base-client';
+import { callNoContent, ConflictError } from './errors';
 
 // Conflict checks (backend #21, docs/conflicts.md). Every project, task, event and link has a
 // version: how many changes it has had. A save says which version it was made from (If-Match), and
@@ -118,6 +118,8 @@ export function onConflict(listener: (conflict: Conflict) => void): () => void {
 
 /** Saves of one row, kept until their answer, to send again on "Use mine". */
 const copies = new WeakMap<Request, Request>();
+/** The request each answer is to (noteAnswer only has the answer). */
+const requestOf = new WeakMap<Response, Request>();
 
 /**
  * A save sent again through the API client, over `version`: every middleware runs as for the
@@ -129,24 +131,32 @@ async function sendAgain(copy: Request, version: number | null): Promise<RetryRe
   const text = await copy.clone().text();
   const method = copy.method.toLowerCase() as 'patch' | 'delete';
   try {
-    // The path is the one the first save went to (a row's own), so not one of the typed paths.
-    const { response, error } = await api.request(
-      method,
-      url as never,
-      {
-        body: text ? (JSON.parse(text) as unknown) : undefined,
-        headers: version === null ? {} : { 'If-Match': String(version) },
-      } as never,
+    // Like any call (callNoContent: its answer is read for versions, a new conflict is told). The
+    // path is the one the first save went to (a row's own), so not one of the typed paths.
+    await callNoContent(
+      () =>
+        api.request(
+          method,
+          url as never,
+          {
+            body: text ? (JSON.parse(text) as unknown) : undefined,
+            headers: version === null ? {} : { 'If-Match': String(version) },
+          } as never,
+        ),
+      "Couldn't save your change.",
     );
-    if (response.ok) return 'saved';
-    const refused = error as { details?: { conflict?: unknown } } | undefined;
-    return response.status === 409 && refused?.details?.conflict === true ? 'conflict' : 'failed';
-  } catch {
-    return 'failed';
+    return 'saved';
+  } catch (error) {
+    return error instanceof ConflictError ? 'conflict' : 'failed';
   }
 }
 
-api.use({
+/**
+ * The version a save of one row is made from (If-Match), and a copy of the save for "Use mine".
+ * Registered after the session's (client.ts), so the token is already on the request. It only
+ * notes which request an answer is to: the answer is read once, parsed, in noteAnswer().
+ */
+export const rowVersionsMiddleware: Middleware = {
   onRequest({ request }) {
     if (request.method !== 'PATCH' && request.method !== 'DELETE') return;
     const id = ROW.exec(new URL(request.url).pathname)?.[2];
@@ -158,31 +168,43 @@ api.use({
     copies.set(request, request.clone());
     return request;
   },
-  async onResponse({ request, response }) {
-    const json = response.headers.get('content-type')?.includes('application/json');
-    if (!json) return;
-    const body: unknown = await response
-      .clone()
-      .json()
-      .catch(() => undefined);
-    if (response.ok) {
-      remember(body);
-      return;
-    }
-    const error = body as { message?: unknown; details?: ConflictDetails } | undefined;
-    if (response.status !== 409 || !error?.details?.conflict) return;
-    const { details } = error;
-    const id = ROW.exec(new URL(request.url).pathname)?.[2];
-    if (id && typeof details.version === 'number') seen.set(id, details.version);
-    const copy = copies.get(request);
-    const conflict: Conflict = {
-      message: typeof error.message === 'string' ? error.message : 'Someone changed this meanwhile',
-      details,
-      retry: () =>
-        copy
-          ? sendAgain(copy, typeof details.version === 'number' ? details.version : null)
-          : Promise.resolve('failed'),
-    };
-    conflictListeners.forEach((listener) => listener(conflict));
+  onResponse({ request, response }) {
+    requestOf.set(response, request);
   },
-});
+};
+
+/**
+ * Reads an answer openapi-fetch has parsed (request() calls it for every call): the versions of
+ * the rows it carries are remembered; a save refused because someone else changed the same thing
+ * is told to the conflict dialog (onConflict), with what it takes to send it again.
+ */
+export function noteAnswer({
+  data,
+  error: body,
+  response,
+}: {
+  data?: unknown;
+  error?: unknown;
+  response: Response;
+}) {
+  if (response.ok) {
+    remember(data);
+    return;
+  }
+  const request = requestOf.get(response);
+  const error = body as { message?: unknown; details?: ConflictDetails } | undefined;
+  if (!request || response.status !== 409 || !error?.details?.conflict) return;
+  const { details } = error;
+  const id = ROW.exec(new URL(request.url).pathname)?.[2];
+  if (id && typeof details.version === 'number') seen.set(id, details.version);
+  const copy = copies.get(request);
+  const conflict: Conflict = {
+    message: typeof error.message === 'string' ? error.message : 'Someone changed this meanwhile',
+    details,
+    retry: () =>
+      copy
+        ? sendAgain(copy, typeof details.version === 'number' ? details.version : null)
+        : Promise.resolve('failed'),
+  };
+  conflictListeners.forEach((listener) => listener(conflict));
+}

@@ -72,6 +72,27 @@ describe('request', () => {
     await expect(errors.request(() => Promise.resolve(ok))).resolves.toBe(ok);
   });
 
+  it('says "Can\'t reach the server" for each browser\'s own fetch failure', async () => {
+    for (const message of [
+      'Failed to fetch', // Chrome, Edge
+      'NetworkError when attempting to fetch resource.', // Firefox
+      'Load failed', // Safari
+      'fetch failed', // Node
+    ]) {
+      await expect(
+        errors.request(() => Promise.reject(new TypeError(message))),
+      ).rejects.toMatchObject({
+        name: 'ApiError',
+        message: "Can't reach the server. Check that the backend is running.",
+      });
+    }
+  });
+
+  it('lets a TypeError that is a bug through as it is, not as "Can\'t reach the server" (#76)', async () => {
+    const bug = new TypeError("Cannot read properties of undefined (reading 'version')");
+    await expect(errors.request(() => Promise.reject(bug))).rejects.toBe(bug);
+  });
+
   it('passes any other error on as it is', async () => {
     const boom = new Error('boom');
     await expect(errors.request(() => Promise.reject(boom))).rejects.toBe(boom);

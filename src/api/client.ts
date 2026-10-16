@@ -1,10 +1,17 @@
-import createClient from 'openapi-fetch';
-import type { paths } from './schema';
+import type { Middleware } from 'openapi-fetch';
+import { api, API_BASE_URL } from './base-client';
+import { rowVersionsMiddleware } from './row-versions';
+import { sessionMiddleware } from './session';
 
-/** Where the API is (every request's URL starts with it). */
-export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '';
+// The API client the app uses: the bare client (base-client.ts) with every middleware registered
+// here, in this order, so no module depends on being imported before another (#76):
+//   1. this tab: its id on every request, and the saves it has out (below);
+//   2. the sign-in: the token on the request, a 401 ends the session (session.ts);
+//   3. the row versions: the version a save is made from (If-Match), kept for "Use mine"
+//      (row-versions.ts); it needs the token already on the request it keeps.
+// Answers are read once, after openapi-fetch parsed them, in request() (errors.ts).
 
-export const api = createClient<paths>({ baseUrl: API_BASE_URL });
+export { api, API_BASE_URL };
 
 /**
  * This tab's id, sent on every request (X-Client-Id) and on the live connection: the server does
@@ -47,7 +54,7 @@ const finished = (request: Request) => {
   writeDone.forEach((listener) => listener());
 };
 
-api.use({
+const tabMiddleware: Middleware = {
   onRequest({ request }) {
     request.headers.set('X-Client-Id', CLIENT_ID);
     if (request.method !== 'GET') {
@@ -62,4 +69,6 @@ api.use({
   onError({ request }) {
     finished(request);
   },
-});
+};
+
+api.use(tabMiddleware, sessionMiddleware, rowVersionsMiddleware);

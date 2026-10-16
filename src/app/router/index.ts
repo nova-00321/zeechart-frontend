@@ -7,11 +7,10 @@ import { useAppStore } from '../../store/app-store';
 import { GuestOnly, HomeRedirect, RequireAuth } from './guards';
 import { PageLoadFailed, PageLoading } from './page-messages';
 
-// #63: the board (the chart library, Konva, live sync) and the dev page load when first opened, so
-// signing in doesn't download them. The rest is small and is the first screen someone sees.
+// #63: the board (the chart library, Konva, live sync) loads when first opened, so signing in
+// doesn't download it. The rest is small and is the first screen someone sees.
 const loadBoard = () => import('../../pages/Board');
 const Board = lazy(loadBoard);
-const TokenSample = lazy(() => import('../../pages/dev/TokenSample'));
 
 /** A page whose code loads when it is first opened ("Loading…" until then). */
 const later = (page: ComponentType) =>
@@ -37,10 +36,16 @@ export const router = createBrowserRouter([
   },
   // An invitation's secret link: open to anyone (it says what it is for, then asks to sign in).
   { path: '/invite/:token', element: createElement(InviteLinkPage) },
-  {
-    path: '/token-sample',
-    element: later(TokenSample),
-    errorElement: createElement(PageLoadFailed),
-  },
+  // #76: the design-token sample page is for development only. In a build `import.meta.env.DEV` is
+  // false, so this route and its code are left out entirely (/token-sample is "not found" there).
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/token-sample',
+          element: later(lazy(() => import('../../pages/dev/TokenSample'))),
+          errorElement: createElement(PageLoadFailed),
+        },
+      ]
+    : []),
   { path: '*', element: createElement(NotFound) },
 ]);

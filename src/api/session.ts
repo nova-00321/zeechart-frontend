@@ -1,4 +1,4 @@
-import { api } from './client';
+import type { Middleware } from 'openapi-fetch';
 
 // The sign-in token, and putting it on every API request.
 //
@@ -46,7 +46,8 @@ export const onSessionExpired = (listener: () => void) => {
 // Requests that went out with a token (a 401 to one of them means the token is no longer good).
 const withToken = new WeakSet<Request>();
 
-api.use({
+/** The token on every request, and a 401 to one that carried it ending the session (client.ts). */
+export const sessionMiddleware: Middleware = {
   onRequest({ request }) {
     // Signing in or up never carries a token, so a wrong password is never taken for an ended
     // session.
@@ -60,4 +61,4 @@ api.use({
       expiredListeners.forEach((listener) => listener());
     }
   },
-});
+};
