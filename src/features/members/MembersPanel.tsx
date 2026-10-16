@@ -6,6 +6,7 @@ import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
 import { expiresOn } from './invite-link';
 import InviteModal from './InviteModal';
+import { shortDayFormat } from '../../components/ui/date-format';
 
 // Who is in the project on screen, beside the toolbar's "Here" chips: everyone invited, whether
 // they have it open now, and their roles. An owner gets a switch for each one's role (Editor: may
@@ -149,8 +150,6 @@ function CancelInvitationButton({ invitation }: { invitation: Invitation }) {
   );
 }
 
-const invitedOn = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-
 /** Who is still to sign up: an email, its role, who invited them and when. */
 /** A new link for a pending invitation (owners): copied at once; the old link stops working. */
 function NewLinkButton({ invitation }: { invitation: Invitation }) {
@@ -182,7 +181,7 @@ function InvitationRow({ invitation, owner }: { invitation: Invitation; owner: b
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body font-medium text-ink">{invitation.email}</span>
         <span className="truncate text-caption text-ink-muted">
-          {by} · {invitedOn.format(new Date(invitation.createdAt))} ·{' '}
+          {by} · {shortDayFormat.format(new Date(invitation.createdAt))} ·{' '}
           {expired ? 'link expired' : `link until ${expiresOn(invitation.expiresAt)}`}
         </span>
       </span>

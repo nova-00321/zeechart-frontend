@@ -18,6 +18,12 @@ import {
 } from '../../components/icons/icons';
 import { formatDay, formatDuration } from './task-format';
 
+// One task as a row, in two places: the task board (`board`: the full row) and the chart's own
+// left table (`chart`: no checkbox, menu or fold arrow, the chart has its own). Most of it edits in
+// place, so a small change needs no dialog: the color dot, the name, the priority letter; the day
+// pill opens the full edit. Rows are memoized (see the end of the file): the chart rebuilds its
+// cells often, and a row should only render again when its own task changed.
+
 // The letter says the priority; the tint only adds to it.
 const PRIORITY_BADGE: Record<string, string> = {
   low: 'border-line-strong bg-field text-ink-muted',

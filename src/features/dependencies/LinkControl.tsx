@@ -5,6 +5,10 @@ import Tooltip from '../../components/ui/Tooltip';
 import { TrashIcon } from '../../components/icons/icons';
 import { DEPENDENCY_TYPES, MAX_LAG_DAYS } from './dependency-format';
 
+// The small control of a link, opened by clicking its line (or right-clicking it): pick how the two
+// tasks are tied, set the lag, or remove the link. The chart draws on a canvas, so this is a normal
+// element placed at the pointer.
+
 export interface LinkControlState {
   link: Dependency;
   /** Names of the two tasks, to say which link this is. */
@@ -26,9 +30,6 @@ interface LinkControlProps {
 const WIDTH = 288;
 const HEIGHT = 190;
 
-// The small control of a link, opened by clicking its line (or right-clicking it): pick how the two
-// tasks are tied, set the lag, or remove the link. The chart draws on a canvas, so this is a normal
-// element placed at the pointer.
 export default function LinkControl({ control, onUpdate, onRemove, onClose }: LinkControlProps) {
   const { link } = control;
   const ref = useRef<HTMLDivElement>(null);

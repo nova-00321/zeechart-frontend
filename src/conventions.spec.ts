@@ -72,6 +72,26 @@ describe('frontend naming conventions (#74)', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('a date format is made in one place, components/ui/date-format.ts (#75)', () => {
+    const wrong = sources()
+      .filter((path) => shown(path) !== 'src/components/ui/date-format.ts')
+      .filter((path) => /new Intl\.DateTimeFormat\(/.test(textOf(path)))
+      .map(shown);
+    expect(wrong).toEqual([]);
+  });
+
+  it('the board is reloaded (tasks, events, projects) in one place, the revisions slice (#75)', () => {
+    const wrong = sources()
+      .filter((path) => shown(path) !== 'src/features/revisions/revisions-slice.ts')
+      .filter((path) =>
+        ['refreshTasks()', 'refreshEvents()', 'refreshProjects()'].every((call) =>
+          textOf(path).includes(call),
+        ),
+      )
+      .map(shown);
+    expect(wrong).toEqual([]);
+  });
+
   it('finds what it checks (so a moved src can not make it pass by finding nothing)', () => {
     const files = sources().map(shown);
     expect(files).toContain('src/components/ui/Input.tsx');

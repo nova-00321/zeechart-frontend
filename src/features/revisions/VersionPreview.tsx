@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { utcMonthFormat, utcShortDayFormat } from '../../components/ui/date-format';
 
 // A version as it was: its tasks (in their groups and order) and events on a small timeline. Read
 // only, and drawn from the version's own contents: the live chart and the store are not touched,
@@ -31,12 +32,6 @@ export interface VersionContent {
 
 const DAY = 86_400_000;
 const toDay = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
-const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' });
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
 
 /** The tasks in the order of the list: each level by its order, groups followed by what they hold. */
 function rowsOf(tasks: VersionTask[]): { task: VersionTask; depth: number }[] {
@@ -86,7 +81,7 @@ export default function VersionPreview({ content }: { content: VersionContent })
   ) {
     months.push({
       left: ((month - range.start) / range.span) * 100,
-      label: monthFormat.format(month),
+      label: utcMonthFormat.format(month),
     });
   }
 
@@ -99,10 +94,10 @@ export default function VersionPreview({ content }: { content: VersionContent })
         <div className="relative h-7 border-b border-line bg-field">
           {/* Its first and last day, whatever the months. */}
           <span className="absolute top-1.5 left-1 text-caption text-ink-muted">
-            {dayFormat.format(range.start + DAY)}
+            {utcShortDayFormat.format(range.start + DAY)}
           </span>
           <span className="absolute top-1.5 right-1 text-caption text-ink-muted">
-            {dayFormat.format(range.start + range.span - 2 * DAY)}
+            {utcShortDayFormat.format(range.start + range.span - 2 * DAY)}
           </span>
           {months
             .filter((month) => month.left > 12 && month.left < 88)
@@ -127,7 +122,7 @@ export default function VersionPreview({ content }: { content: VersionContent })
               {content.events.map((event) => (
                 <span
                   key={event.id}
-                  title={`${event.name}: ${dayFormat.format(toDay(event.startDate))}–${dayFormat.format(toDay(event.endDate))}`}
+                  title={`${event.name}: ${utcShortDayFormat.format(toDay(event.startDate))}–${utcShortDayFormat.format(toDay(event.endDate))}`}
                   className="absolute top-1 h-5 truncate rounded px-1 text-[0.625rem] leading-5 font-semibold text-white"
                   style={{
                     left: `${at(event.startDate)}%`,
@@ -156,13 +151,13 @@ export default function VersionPreview({ content }: { content: VersionContent })
             <div className="relative h-7">
               {task.type === 'milestone' ? (
                 <span
-                  title={`${task.name}: ${dayFormat.format(toDay(task.startDate))}`}
+                  title={`${task.name}: ${utcShortDayFormat.format(toDay(task.startDate))}`}
                   className="absolute top-2 size-3 -translate-x-1/2 rotate-45"
                   style={{ left: `${at(task.startDate)}%`, backgroundColor: task.color }}
                 />
               ) : (
                 <span
-                  title={`${task.name}: ${dayFormat.format(toDay(task.startDate))}–${dayFormat.format(toDay(task.endDate))}`}
+                  title={`${task.name}: ${utcShortDayFormat.format(toDay(task.startDate))}–${utcShortDayFormat.format(toDay(task.endDate))}`}
                   className={`absolute rounded ${task.type === 'group' ? 'top-2.5 h-2' : 'top-1.5 h-4'}`}
                   style={{
                     left: `${at(task.startDate)}%`,

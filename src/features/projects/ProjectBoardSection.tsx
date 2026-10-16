@@ -13,9 +13,14 @@ import {
   ReopenIcon,
   TrashIcon,
 } from '../../components/icons/icons';
+import { dayFormat } from '../../components/ui/date-format';
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-const formatDate = (iso: string) => dateFormat.format(new Date(iso));
+// The project bar above the board: pick the project to show, make a new one, and for the selected
+// one rename, archive or reopen, and delete it. Only an owner may do the last three (the server
+// checks too), so the buttons say why when someone else can't. Each opens a dialog first: the new
+// name, or a confirmation. The list loads when the board opens.
+
+const formatDate = (iso: string) => dayFormat.format(new Date(iso));
 
 /** A project's name, and for one someone else invited you to, who ("Launch invited from Olive"). */
 function ProjectName({ project }: { project: Project }) {

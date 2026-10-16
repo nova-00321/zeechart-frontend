@@ -34,6 +34,13 @@ import { buildChartData, endMarker, eventsLaneRow, fillerRows } from './layout/c
 import { HALF_ROW_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT } from './layout/chart-dimensions';
 import { dayWidth, effectiveRange, scaleFor } from './layout/chart-view';
 
+// The timeline: a date header on top, the task list on the left (our TaskRow, in the chart's own
+// table so that it scrolls with the bars), and on the right the grid with a vertical line per day
+// or week, a horizontal divider per row, weekend shading, a red line for today, and each task's
+// bar. The grid and the today line are drawn whether or not there are tasks. The chart itself is
+// @xpyjs/gantt-react; this component feeds it the store's tasks and the app's colors. Each part of
+// what the chart does is a hook in hooks/ (#64): this puts them together.
+
 // Rounded links, the lag badge and the names on the bars (see chart-konva.ts).
 installChartPatches();
 
@@ -44,12 +51,6 @@ interface ChartBoardProps {
   dependencies?: readonly Dependency[];
 }
 
-// The timeline: a date header on top, the task list on the left (our TaskRow, in the chart's own
-// table so that it scrolls with the bars), and on the right the grid with a vertical line per day
-// or week, a horizontal divider per row, weekend shading, a red line for today, and each task's
-// bar. The grid and the today line are drawn whether or not there are tasks. The chart itself is
-// @xpyjs/gantt-react; this component feeds it the store's tasks and the app's colors. Each part of
-// what the chart does is a hook in hooks/ (#64): this puts them together.
 export default function ChartBoard({
   tasks: tasksProp,
   dependencies: dependenciesProp,

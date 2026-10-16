@@ -14,6 +14,11 @@ import { AuthLayout, FormError } from './AuthLayout';
 import PasswordField from './PasswordField';
 import { returnPath } from './return-path';
 
+// Creating an account: name, email, and the password twice. Mistakes show as on the sign-in page
+// (once sent, then while typing). An email the server says is taken is marked on that field until
+// it is changed; any other refusal shows above the fields. The new account is signed in at once and
+// goes on where the person was going (returnPath), or to the board.
+
 export default function SignUp() {
   const navigate = useNavigate();
   const location = useLocation();
