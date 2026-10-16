@@ -1,7 +1,7 @@
 import { memo, useRef, useState } from 'react';
 import { priorityLabel, TASK_PRIORITY_OPTIONS } from '../../api/task-options';
 import type { Task } from '../../api/types';
-import { ColorPalette } from '../../components/ui/ColorPalette';
+import ColorPalette from '../../components/ui/ColorPalette';
 import Popover from '../../components/ui/Popover';
 import { useAppStore } from '../../store/app-store';
 import { TASK_COLORS } from '../../theme/task-colors';

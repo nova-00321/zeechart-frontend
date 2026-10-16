@@ -12,7 +12,7 @@ interface FieldProps {
 }
 
 /** Label + control + hint + error, laid out with the `field*` classes. */
-export function Field({
+export default function Field({
   fieldId,
   hintId,
   errorId,

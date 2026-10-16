@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Input } from '../../../components/ui/Input';
+import Input from '../../../components/ui/Input';
 import { Example, Section, Specimen } from './Specimen';
 
 export default function InputsSection() {

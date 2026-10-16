@@ -26,7 +26,7 @@ interface SliderProps {
   className?: string;
 }
 
-export function Slider({
+export default function Slider({
   value,
   onValueChange,
   onValueCommit,

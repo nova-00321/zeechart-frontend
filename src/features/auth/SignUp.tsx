@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Input } from '../../components/ui/Input';
+import Input from '../../components/ui/Input';
 import { useAppStore } from '../../store/app-store';
 import {
   emailError,
@@ -11,7 +11,7 @@ import {
   PASSWORD_MIN,
 } from './auth-rules';
 import { AuthLayout, FormError } from './AuthLayout';
-import { PasswordField } from './PasswordField';
+import PasswordField from './PasswordField';
 import { returnPath } from './return-path';
 
 export default function SignUp() {

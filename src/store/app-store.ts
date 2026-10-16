@@ -11,7 +11,7 @@ import { createEventSlice, type EventSlice } from '../features/events/event-slic
 import { createMemberSlice, type MemberSlice } from '../features/members/member-slice';
 import { createProjectSlice, type ProjectSlice } from '../features/projects/project-slice';
 import { createTaskSlice, type TaskSlice } from '../features/tasks/task-slice';
-import { createAuthSlice, type AuthSlice } from '../features/auth/auth-store';
+import { createAuthSlice, type AuthSlice } from '../features/auth/auth-slice';
 import { createLiveSyncSlice, type LiveSyncSlice } from '../features/live-sync/live-sync-slice';
 import { createRevisionsSlice, type RevisionsSlice } from '../features/revisions/revisions-slice';
 

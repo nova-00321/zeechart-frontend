@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Dropdown from '../../components/ui/Dropdown';
-import { Input } from '../../components/ui/Input';
+import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Tooltip from '../../components/ui/Tooltip';
 import type { Project } from '../../api/types';

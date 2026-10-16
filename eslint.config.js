@@ -16,7 +16,7 @@ const BARREL_MESSAGE =
   "Import another feature through its barrel ('../<feature>'), and export what is needed from its index.ts (#70).";
 const MAX_DEPTH = 4; // folders inside a feature, plus one
 
-// #71: only a feature's slice (`*-slice.ts`, auth's `auth-store.ts`) calls the API; components and
+// #71: only a feature's slice (`*-slice.ts`) calls the API; components and
 // the rest call the slice's actions. The modules that call the server are the ones in src/api that
 // send requests with its client (`api.GET(…)`, `api.POST(…)`, …): found, so a new one is covered
 // too. The token (session.ts) and the row versions (row-versions.ts) only hook into the client.
@@ -33,7 +33,7 @@ const API_PATTERNS = [
   { regex: `(^|/)api/(${API_CALLS.join('|')})$`, message: API_MESSAGE },
   { regex: '(^|/)api/client$', importNames: ['api'], message: API_MESSAGE },
 ];
-const SLICES = ['*-slice.ts', '*-store.ts'];
+const SLICES = ['*-slice.ts'];
 
 // #72: an API module turns an answer into its data or an ApiError with call() / callNoContent()
 // (api/errors.ts), not by hand: one place decides the messages (the server's reason, a fixed text

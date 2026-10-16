@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Project } from '../../api/types';
 import Modal from '../../components/ui/Modal';
-import { Input } from '../../components/ui/Input';
+import Input from '../../components/ui/Input';
 import { useAppStore } from '../../store/app-store';
 import { copyLink, inviteUrl } from './invite-link';
-import { InviteLinkBox } from './InviteLinkBox';
+import InviteLinkBox from './InviteLinkBox';
 
 // Enough to catch typos ("name@", "name.example.com"); the server has the final say.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

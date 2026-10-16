@@ -16,7 +16,7 @@ const load = async (items: Record<string, string> = {}) => {
   const { useAppStore } = await import('../../store/app-store');
   const session = await import('../../api/session');
   const { ApiError } = await import('../../api/errors');
-  const auth = await import('./auth-store');
+  const auth = await import('./auth-slice');
   return { useAppStore, session, ApiError, auth };
 };
 

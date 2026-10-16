@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
-import { Slider } from './Slider';
+import Slider from './Slider';
 
 /*
  * Zoom control: [−] ——●—— [+] 100%. Compose it into a chart toolbar.
@@ -101,7 +101,7 @@ function useHoldRepeat({ direction, value, min, max, buttonStep, onChange }: Hol
   };
 }
 
-export function ZoomSlider({
+export default function ZoomSlider({
   value,
   onChange,
   min = 0,

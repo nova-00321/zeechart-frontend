@@ -1,10 +1,10 @@
 import { useState, type InputHTMLAttributes, type Ref } from 'react';
-import { Field } from '../../components/ui/Field';
-import { useFieldIds } from '../../components/ui/useFieldIds';
+import Field from '../../components/ui/Field';
+import { useFieldIds } from '../../components/ui/use-field-ids';
 import { EyeIcon, EyeOffIcon } from '../../components/icons/icons';
 
 /** A password input with a show / hide button inside it, and the usual label, hint and error. */
-export function PasswordField({
+export default function PasswordField({
   label,
   hint,
   error,
