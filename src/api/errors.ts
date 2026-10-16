@@ -39,6 +39,64 @@ export class ConflictError extends ApiError {
   }
 }
 
+/** In `byStatus`: the server's own message for that status, else `orElse` (else the fallback). */
+export const theirs = (orElse?: string) => ({ theirs: true as const, orElse });
+/** In `byStatus`: the server's own message for that status, else the call's fallback. */
+export const THEIRS = theirs();
+
+/**
+ * What a status says instead of the usual (failureMessage): a fixed text (`'That task no longer
+ * exists.'`), or the server's words (THEIRS: a 409 that says why, for example).
+ */
+export type ByStatus = Partial<Record<number, string | ReturnType<typeof theirs>>>;
+
+/** An openapi-fetch answer: `data` when it worked, `error` (the body) when it didn't. */
+interface Answer<D> {
+  data?: D;
+  error?: unknown;
+  response: Response;
+}
+
+function failureOf(response: Response, body: unknown, fallback: string, byStatus: ByStatus) {
+  const special = byStatus[response.status];
+  const message =
+    special === undefined
+      ? failureMessage(response.status, body, fallback)
+      : typeof special === 'string'
+        ? special
+        : (messageFromBody(body) ?? special.orElse ?? fallback);
+  return new ApiError(message, response.status);
+}
+
+/**
+ * Runs one API call (through `request`: no server, a conflict) and answers its data, or throws an
+ * ApiError with `fallback`, the server's reason (400, 403) or what `byStatus` says for the status.
+ */
+export async function call<D>(
+  run: () => Promise<Answer<D>>,
+  fallback: string,
+  byStatus: ByStatus = {},
+): Promise<D> {
+  const { data, error, response } = await request(run);
+  if (data === undefined) throw failureOf(response, error, fallback, byStatus);
+  return data;
+}
+
+/**
+ * call() for an answer with no body (a delete: 204): done when the answer is ok, or its status is
+ * in `alsoDone` (404 for a row that is already gone, where that counts as deleted).
+ */
+export async function callNoContent(
+  run: () => Promise<Answer<unknown>>,
+  fallback: string,
+  { byStatus = {}, alsoDone = [] }: { byStatus?: ByStatus; alsoDone?: readonly number[] } = {},
+): Promise<void> {
+  const { error, response } = await request(run);
+  if (!response.ok && !alsoDone.includes(response.status)) {
+    throw failureOf(response, error, fallback, byStatus);
+  }
+}
+
 export async function request<T>(call: () => Promise<T>): Promise<T> {
   let result: T;
   try {
