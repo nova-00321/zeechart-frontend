@@ -1,9 +1,10 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
 
-export const api = createClient<paths>({
-  baseUrl: import.meta.env.VITE_API_BASE_URL,
-});
+/** Where the API is (every request's URL starts with it). */
+export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '';
+
+export const api = createClient<paths>({ baseUrl: API_BASE_URL });
 
 /**
  * This tab's id, sent on every request (X-Client-Id) and on the live connection: the server does

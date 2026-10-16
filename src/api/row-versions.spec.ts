@@ -160,12 +160,141 @@ describe('a save refused because someone else changed it', () => {
     stop();
 
     respond = () => json(task(6, 'Mine'));
-    expect(await conflict!.retry()).toBe(true);
+    expect(await conflict!.retry()).toBe('saved');
 
     expect(saves().map((request) => [request.ifMatch, request.body])).toEqual([
       ['3', { name: 'Mine' }],
       ['5', { name: 'Mine' }],
     ]);
     expect(versions.versionOf(TASK)).toBe(6);
+  });
+});
+
+// #73: "Use mine" sends the save again through the API client, like any request, not with a raw
+// fetch: this tab's id and the token as they are now, the save counted as in flight, a 401 ending
+// the session, and a refusal in turn told to the conflict dialog.
+describe('"Use mine" goes through the API client (#73)', () => {
+  const refusedBy = (who: string, version: number) =>
+    json(
+      {
+        statusCode: 409,
+        message: `${who} changed the name of “Design” meanwhile. Your change wasn’t saved`,
+        details: {
+          conflict: true,
+          fields: ['name'],
+          changedBy: { id: who, name: who },
+          current: { id: TASK, name: `${who}’s name` },
+          version,
+        },
+      },
+      409,
+    );
+
+  /** A save of the task refused by Bob (version 5): the conflict the dialog would show. */
+  const conflictOnSave = async () => {
+    await tasks.listTasks(PROJECT);
+    let conflict: RowVersions.Conflict | undefined;
+    const stop = versions.onConflict((heard) => (conflict = heard));
+    respond = (request) => (request.method === 'GET' ? json([task(3)]) : refusedBy('Bob', 5));
+    await tasks.updateTask(TASK, { name: 'Mine' }).catch(() => undefined);
+    stop();
+    sent.length = 0;
+    return conflict!;
+  };
+
+  it("carries this tab's id and the token as it is now, over their version", async () => {
+    const { CLIENT_ID } = await import('./client');
+    const session = await import('./session');
+    const conflict = await conflictOnSave();
+    // Signed in again meanwhile (another token): the retry says the one it has now.
+    session.setToken('a-newer-token');
+    respond = () => json(task(6, 'Mine'));
+    try {
+      await expect(conflict.retry()).resolves.toBe('saved');
+    } finally {
+      session.setToken('a-token');
+    }
+    expect(sent).toEqual([
+      expect.objectContaining({
+        method: 'PATCH',
+        path: `/tasks/${TASK}`,
+        ifMatch: '5',
+        authorization: 'Bearer a-newer-token',
+        clientId: CLIENT_ID,
+        body: { name: 'Mine' },
+      }),
+    ]);
+    expect(versions.versionOf(TASK)).toBe(6);
+  });
+
+  it('goes over the version the dialog showed, not one that came in since', async () => {
+    const conflict = await conflictOnSave();
+    // A live update brings version 6 while the dialog is open: "Use mine" must not write over a
+    // change the user hasn't seen (the server refuses it, and the dialog asks about that one).
+    versions.rememberChanges({ tasks: { upsert: [{ id: TASK, version: 6 }] } });
+    respond = () => refusedBy('Cy', 6);
+    await expect(conflict.retry()).resolves.toBe('conflict');
+    expect(sent.map((request) => request.ifMatch)).toEqual(['5']);
+  });
+
+  it('counts as a save in flight until its answer (a reload waits for it)', async () => {
+    const client = await import('./client');
+    const conflict = await conflictOnSave();
+    let answer: (response: Response) => void = () => undefined;
+    respond = () => new Promise<Response>((resolve) => (answer = resolve)) as never;
+    const started = client.savesStarted();
+
+    const retried = conflict.retry();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(client.savesInFlight()).toBe(true);
+    expect(client.savesStarted()).toBe(started + 1);
+
+    answer(json(task(6, 'Mine')));
+    await expect(retried).resolves.toBe('saved');
+    expect(client.savesInFlight()).toBe(false);
+  });
+
+  it('a 401 on the way ends the session, as for any request', async () => {
+    const session = await import('./session');
+    const conflict = await conflictOnSave();
+    const expired = vi.fn();
+    const stop = session.onSessionExpired(expired);
+    respond = () =>
+      json({ statusCode: 401, message: 'Your session has ended. Sign in again' }, 401);
+    try {
+      await expect(conflict.retry()).resolves.toBe('failed');
+    } finally {
+      stop();
+    }
+    expect(expired).toHaveBeenCalledTimes(1);
+  });
+
+  it('changed again meanwhile: a new conflict reaches the dialog, with who changed it this time', async () => {
+    const conflict = await conflictOnSave();
+    const heard: RowVersions.Conflict[] = [];
+    const stop = versions.onConflict((next) => heard.push(next));
+    respond = () => refusedBy('Cy', 7);
+    try {
+      await expect(conflict.retry()).resolves.toBe('conflict');
+    } finally {
+      stop();
+    }
+    expect(heard.map((next) => [next.details.changedBy?.name, next.details.version])).toEqual([
+      ['Cy', 7],
+    ]);
+    // A second "Use mine" goes over Cy's version.
+    respond = () => json(task(8, 'Mine'));
+    await expect(heard[0]!.retry()).resolves.toBe('saved');
+    expect(sent.map((request) => request.ifMatch)).toEqual(['5', '7']);
+  });
+
+  it('gone meanwhile, or no server: failed (the dialog says it couldn’t be saved)', async () => {
+    const conflict = await conflictOnSave();
+    respond = () => json({ statusCode: 404, message: 'Task not found' }, 404);
+    await expect(conflict.retry()).resolves.toBe('failed');
+    respond = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await expect(conflict.retry()).resolves.toBe('failed');
   });
 });
