@@ -7,6 +7,11 @@ import { AuthLayout, FormError } from './AuthLayout';
 import PasswordField from './PasswordField';
 import { returnPath } from './return-path';
 
+// The sign-in page: email and password. A mistake in a field shows once the form was sent, then
+// follows the typing; the server's refusal (a wrong email or password, one message for both) shows
+// above the fields with the password selected to type again. Signed in, it goes back where the
+// person was going before they had to sign in (returnPath), or to the board.
+
 export default function SignIn() {
   const navigate = useNavigate();
   const location = useLocation();

@@ -1,6 +1,5 @@
 import type { Task } from '../../api/types';
-
-const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+import { dayFormat } from '../../components/ui/date-format';
 
 /** "2026-10-07" (or a longer ISO string) as a local date, so it can never shift by a day. */
 export const parseDay = (iso: string) => {

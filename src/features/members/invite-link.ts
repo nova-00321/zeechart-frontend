@@ -1,4 +1,5 @@
 import { toast } from '../../store/toast-store';
+import { shortDayFormat } from '../../components/ui/date-format';
 
 // An invitation's secret link (backend: invite links, #20): whoever opens it can join the project
 // with the invitation's role, once, until it expires. The app's page for it is /invite/<token>.
@@ -6,9 +7,8 @@ import { toast } from '../../store/toast-store';
 /** The address of the page that takes up an invite link. */
 export const inviteUrl = (token: string) => `${window.location.origin}/invite/${token}`;
 
-const until = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 /** "Oct 26": when a link stops working. */
-export const expiresOn = (iso: string) => until.format(new Date(iso));
+export const expiresOn = (iso: string) => shortDayFormat.format(new Date(iso));
 
 /**
  * Copies the link and says so. Where the clipboard refuses (some browsers after a wait, or a page on

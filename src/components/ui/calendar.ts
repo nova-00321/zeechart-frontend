@@ -1,12 +1,11 @@
 import type { ClassNames, DateRange, Matcher, ModifiersClassNames } from 'react-day-picker';
+import { pickedDayFormat } from './date-format';
 
 // Shared calendar setup for DatePicker and DateRangePicker.
 // react-day-picker's own CSS isn't loaded: every part is styled here with tokens.
 
-export const formatDate = (date: Date) =>
-  new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(
-    date,
-  );
+/** "Oct 7, 2026": the day shown in a picker's field. */
+export const formatDate = (date: Date) => pickedDayFormat.format(date);
 
 /**
  * "YYYY-MM-DD" from the date's local year, month and day. (toISOString() converts to UTC first,

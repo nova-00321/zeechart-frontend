@@ -17,6 +17,12 @@ import { buildTaskTree, type TaskNode } from './task-tree';
 import TaskRow from './TaskRow';
 import { useEditingTask } from './use-editing-task';
 
+// The task list beside the chart: the selected project's tasks as a tree (a group's tasks under it,
+// folding), in rows that go two, three or four across as the board widens. Tasks are checked here,
+// or by clicking a bar on the chart (so the checked ids live in the store), and the actions on the
+// left (delete, priority, group, clear) and the right-click menu work on the checked ones. Editing
+// opens the edit dialog; a viewer gets the list only, no checkboxes, menus or actions.
+
 // Three rows across once the list is 42rem wide (so names still have room), two from 28rem, else
 // one. Container queries, so the columns follow the board's own width, not the window's.
 const GRID = 'grid gap-2 p-1.5 @md:grid-cols-2 @2xl:grid-cols-3';

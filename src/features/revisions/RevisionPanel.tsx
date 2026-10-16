@@ -8,6 +8,7 @@ import Tooltip from '../../components/ui/Tooltip';
 import { useAppStore } from '../../store/app-store';
 import { onProjectChanged } from '../live-sync';
 import VersionPreview, { type VersionContent } from './VersionPreview';
+import { dayTimeFormat, fullDayTimeFormat } from '../../components/ui/date-format';
 
 // The version history of the project on screen (backend #19): whole-project versions, newest
 // first. Versions save themselves as the project changes (at most one every 10 minutes; the 30
@@ -20,14 +21,6 @@ import VersionPreview, { type VersionContent } from './VersionPreview';
 //
 // It loads when opened and again whenever the project changes (someone else's change from the live
 // connection, or a save of this tab), as long as it is open.
-
-const when = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-const fullWhen = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** "auto", "saved by Olive", "before a restore". */
 const kindOf = (version: VersionSummary) =>
@@ -205,11 +198,11 @@ export default function RevisionPanel() {
                       v{version.number}
                     </span>
                     <Tooltip
-                      content={`${fullWhen.format(new Date(version.createdAt))} · ${version.tasks} tasks, ${version.events} events`}
+                      content={`${fullDayTimeFormat.format(new Date(version.createdAt))} · ${version.tasks} tasks, ${version.events} events`}
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-body text-accent-strong tabular-nums">
-                          {when.format(new Date(version.createdAt))}
+                          {dayTimeFormat.format(new Date(version.createdAt))}
                         </span>
                         <span className="truncate text-caption text-ink-muted">
                           {kindOf(version)}
@@ -250,7 +243,9 @@ export default function RevisionPanel() {
           if (!next && !restoring) setViewing(null);
         }}
         title={
-          viewing ? `v${viewing.number} · ${fullWhen.format(new Date(viewing.createdAt))}` : ''
+          viewing
+            ? `v${viewing.number} · ${fullDayTimeFormat.format(new Date(viewing.createdAt))}`
+            : ''
         }
         description={
           viewing &&
