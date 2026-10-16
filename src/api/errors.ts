@@ -1,5 +1,5 @@
-// Every request learns and sends row versions (conflict checks, see row-versions.ts).
-import './row-versions';
+import { noteAnswer } from './row-versions';
+
 export class ApiError extends Error {
   status: number | undefined;
 
@@ -97,17 +97,34 @@ export async function callNoContent(
   }
 }
 
+/**
+ * What fetch itself rejects with when the server can't be reached, per browser: Chrome and Edge,
+ * Firefox, Safari, and Node (the tests). Any other TypeError is a bug, and is thrown as it is.
+ */
+const NETWORK_FAILURE =
+  /^(Failed to fetch|NetworkError when attempting to fetch resource\.|Load failed|fetch failed)$/;
+
+/** Whether an error is fetch failing to reach the server (not a bug that threw a TypeError). */
+export const isNetworkFailure = (error: unknown) =>
+  error instanceof TypeError && NETWORK_FAILURE.test(error.message);
+
+/**
+ * Runs one API call: the server unreachable is an ApiError saying so; the answer, once
+ * openapi-fetch has parsed it, is read for the row versions and conflicts it carries
+ * (row-versions.ts: no second parse, #76); a refused save is a ConflictError.
+ */
 export async function request<T>(call: () => Promise<T>): Promise<T> {
   let result: T;
   try {
     result = await call();
   } catch (error) {
-    if (error instanceof TypeError) {
+    if (isNetworkFailure(error)) {
       throw new ApiError("Can't reach the server. Check that the backend is running.");
     }
     throw error;
   }
   const { response, error } = (result ?? {}) as { response?: Response; error?: unknown };
+  if (response) noteAnswer({ ...(result as { data?: unknown }), error, response });
   const body = error as { message?: unknown; details?: { conflict?: unknown } } | undefined;
   if (response?.status === 409 && body?.details?.conflict === true) {
     throw new ConflictError(typeof body.message === 'string' ? body.message : 'Changed meanwhile');

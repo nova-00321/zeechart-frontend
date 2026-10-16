@@ -42,8 +42,11 @@ export default function Slider({
     <RadixSlider.Root
       className={`slider ${className}`}
       value={[value]}
-      onValueChange={([next]) => onValueChange(next)}
-      onValueCommit={onValueCommit ? ([next]) => onValueCommit(next) : undefined}
+      // One thumb: Radix answers [value]. Nothing is passed on if it ever answers none.
+      onValueChange={([next]) => next !== undefined && onValueChange(next)}
+      onValueCommit={
+        onValueCommit ? ([next]) => next !== undefined && onValueCommit(next) : undefined
+      }
       min={min}
       max={max}
       step={step}
