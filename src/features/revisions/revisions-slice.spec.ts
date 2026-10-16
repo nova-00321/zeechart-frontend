@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ClientApi from '../../api/client';
 import { ApiError } from '../../api/errors';
-import type { Conflict } from '../../api/row-versions';
+import type { Conflict, RetryResult } from '../../api/row-versions';
 import type { VersionSummary } from '../../api/types';
 import type { useAppStore } from '../../store/app-store';
 import type { useToastStore } from '../../store/toast-store';
@@ -259,12 +259,12 @@ describe('undo and redo', () => {
 });
 
 describe('conflicts', () => {
-  const conflict = (message: string, retry: () => Promise<boolean>) =>
+  const conflict = (message: string, retry: () => Promise<RetryResult>) =>
     ({ message, retry, details: {} }) as unknown as Conflict;
 
   it('queued in turn, the board loaded again; "Keep theirs" goes on to the next', () => {
-    store.getState().addConflict(conflict('first', async () => true));
-    store.getState().addConflict(conflict('second', async () => true));
+    store.getState().addConflict(conflict('first', async () => 'saved'));
+    store.getState().addConflict(conflict('second', async () => 'saved'));
     expect(board.refreshTasks).toHaveBeenCalledTimes(2);
 
     store.getState().keepTheirs();
@@ -272,8 +272,8 @@ describe('conflicts', () => {
   });
 
   it('"Use mine" sends the save again; while it does, "Keep theirs" waits', async () => {
-    let answer: (ok: boolean) => void = () => undefined;
-    const retry = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    let answer: (result: RetryResult) => void = () => undefined;
+    const retry = vi.fn(() => new Promise<RetryResult>((resolve) => (answer = resolve)));
     store.getState().addConflict(conflict('first', retry));
 
     const saving = store.getState().saveMine();
@@ -281,15 +281,30 @@ describe('conflicts', () => {
     store.getState().keepTheirs();
     expect(store.getState().conflicts).toHaveLength(1);
 
-    answer(false);
+    answer('failed');
     await saving;
     expect(retry).toHaveBeenCalledTimes(1);
     expect(store.getState().conflicts).toHaveLength(0);
     expect(titles()).toContain("Couldn't save your change");
   });
 
+  it('changed again meanwhile: the new conflict stays for the dialog, and no toast (#73)', async () => {
+    store.getState().addConflict(
+      conflict('first', async () => {
+        // The retry was refused in turn: that conflict reached the queue meanwhile.
+        store.getState().addConflict(conflict('again', async () => 'saved'));
+        return 'conflict';
+      }),
+    );
+
+    await store.getState().saveMine();
+
+    expect(store.getState().conflicts.map((item) => item.message)).toEqual(['again']);
+    expect(titles()).not.toContain("Couldn't save your change");
+  });
+
   it('cleared when the board closes', () => {
-    store.getState().addConflict(conflict('first', async () => true));
+    store.getState().addConflict(conflict('first', async () => 'saved'));
     store.getState().clearConflicts();
     expect(store.getState().conflicts).toEqual([]);
   });

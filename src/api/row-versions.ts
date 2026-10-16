@@ -1,6 +1,6 @@
-import { api, CLIENT_ID } from './client';
-// Its middleware first (the sign-in token is on a request before it is copied here).
-import { getToken } from './session';
+import { api, API_BASE_URL } from './client';
+// Its middleware first: the sign-in token is on a request before this one sees it.
+import './session';
 
 // Conflict checks (backend #21, docs/conflicts.md). Every project, task, event and link has a
 // version: how many changes it has had. A save says which version it was made from (If-Match), and
@@ -98,9 +98,16 @@ export interface ConflictDetails {
 export interface Conflict {
   message: string;
   details: ConflictDetails;
-  /** Sends the same save again over what is there now ("Use mine"). Resolves whether it worked. */
-  retry: () => Promise<boolean>;
+  /**
+   * Sends the same save again over what is there now ("Use mine"), through the API client like any
+   * request (#73). Resolves `saved`; `conflict` when someone changed it again meanwhile (that
+   * conflict reaches onConflict like any other, so the dialog shows it); or `failed` (gone, no
+   * server, the session ended...).
+   */
+  retry: () => Promise<RetryResult>;
 }
+
+export type RetryResult = 'saved' | 'conflict' | 'failed';
 
 const conflictListeners = new Set<(conflict: Conflict) => void>();
 /** Told of every refused save (the conflict dialog listens). Returns the function that stops it. */
@@ -111,6 +118,33 @@ export function onConflict(listener: (conflict: Conflict) => void): () => void {
 
 /** Saves of one row, kept until their answer, to send again on "Use mine". */
 const copies = new WeakMap<Request, Request>();
+
+/**
+ * A save sent again through the API client, over `version`: every middleware runs as for the
+ * first one (this tab's id, the token as it is now, the save counted as in flight, a 401 ending
+ * the session, the versions it answers remembered, a new conflict told).
+ */
+async function sendAgain(copy: Request, version: number | null): Promise<RetryResult> {
+  const url = copy.url.startsWith(API_BASE_URL) ? copy.url.slice(API_BASE_URL.length) : copy.url;
+  const text = await copy.clone().text();
+  const method = copy.method.toLowerCase() as 'patch' | 'delete';
+  try {
+    // The path is the one the first save went to (a row's own), so not one of the typed paths.
+    const { response, error } = await api.request(
+      method,
+      url as never,
+      {
+        body: text ? (JSON.parse(text) as unknown) : undefined,
+        headers: version === null ? {} : { 'If-Match': String(version) },
+      } as never,
+    );
+    if (response.ok) return 'saved';
+    const refused = error as { details?: { conflict?: unknown } } | undefined;
+    return response.status === 409 && refused?.details?.conflict === true ? 'conflict' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
 
 api.use({
   onRequest({ request }) {
@@ -144,21 +178,10 @@ api.use({
     const conflict: Conflict = {
       message: typeof error.message === 'string' ? error.message : 'Someone changed this meanwhile',
       details,
-      retry: async () => {
-        if (!copy) return false;
-        const again = copy.clone();
-        const token = getToken();
-        if (token) again.headers.set('Authorization', `Bearer ${token}`);
-        again.headers.set('X-Client-Id', CLIENT_ID);
-        if (typeof details.version === 'number') {
-          again.headers.set('If-Match', String(details.version));
-        }
-        const answer = await fetch(again);
-        if (answer.ok) {
-          remember(await answer.json().catch(() => undefined));
-        }
-        return answer.ok;
-      },
+      retry: () =>
+        copy
+          ? sendAgain(copy, typeof details.version === 'number' ? details.version : null)
+          : Promise.resolve('failed'),
     };
     conflictListeners.forEach((listener) => listener(conflict));
   },

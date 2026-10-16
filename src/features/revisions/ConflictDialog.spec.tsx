@@ -125,13 +125,36 @@ describe('ConflictDialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('says so when "Use mine" could not be saved either', async () => {
+  it('changed again before "Use mine" got there: asks again, with who changed it this time (#73)', async () => {
+    const user = userEvent.setup();
+    render(<ConflictDialog />);
+    await refusedSave();
+    await screen.findByRole('heading', { name: 'Bob changed it meanwhile' });
+    // Cy changes it while the dialog is open: "Use mine" is refused in turn.
+    respond = (request) => (request.method === 'GET' ? json([]) : refused(TASK, 'Cy'));
+
+    await user.click(screen.getByRole('button', { name: 'Use mine' }));
+
+    expect(await screen.findByRole('heading', { name: 'Cy changed it meanwhile' })).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    // The dialog says it: no toast besides.
+    expect(toasts.getState().toasts.map((toast) => toast.title)).not.toContain(
+      "Couldn't save your change",
+    );
+    // Sent again over Bob's version; a second "Use mine" would go over Cy's.
+    expect(patches().map((request) => request.ifMatch)).toEqual([null, '5']);
+  });
+
+  it('says so when "Use mine" could not be saved (the task is gone)', async () => {
     const user = userEvent.setup();
     render(<ConflictDialog />);
     await refusedSave();
     await screen.findByRole('dialog');
+    respond = (request) =>
+      request.method === 'GET'
+        ? json([])
+        : json({ statusCode: 404, message: 'Task not found' }, 404);
 
-    // Still refused: it changed again.
     await user.click(screen.getByRole('button', { name: 'Use mine' }));
 
     await waitFor(() =>
@@ -139,5 +162,6 @@ describe('ConflictDialog', () => {
         "Couldn't save your change",
       ),
     );
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

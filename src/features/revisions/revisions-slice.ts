@@ -249,12 +249,14 @@ export const createRevisionsSlice: StateCreator<Store, [], [], RevisionsSlice> =
       const conflict = get().conflicts[0];
       if (!conflict || get().conflictBusy) return;
       set({ conflictBusy: true });
-      const ok = await conflict.retry().catch(() => false);
+      const result = await conflict.retry().catch(() => 'failed' as const);
+      // This conflict is answered. Changed again meanwhile: that new conflict is already queued, and
+      // the dialog shows it (who changed what this time), so nothing more is said here.
       set((state) => ({ conflictBusy: false, conflicts: state.conflicts.slice(1) }));
       reloadBoard();
-      if (!ok) {
+      if (result === 'failed') {
         toast.error("Couldn't save your change", {
-          description: 'It changed again, or it is no longer there. Try once more.',
+          description: 'It is no longer there, or the server could not be reached. Try once more.',
         });
       }
     },
