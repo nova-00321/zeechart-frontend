@@ -21,7 +21,9 @@ Then implement the files below.
 ## Decisions
 
 - **Exports**: named exports (`export function Input`), following the user's DatePicker
-  draft. (Round 1's `Dropdown` uses a default export; left as is.)
+  draft. (Round 1's `Dropdown` uses a default export; left as is.) **Changed in #74:** a file
+  with one component now has a default export (`export default function Input`,
+  `import Input from '…/Input'`), as in `features/`; the code below shows the original.
 - **Behavior from libraries**: Radix `Switch` (Toggle) and Radix `Popover` (DatePicker
   popup) from the already-installed `radix-ui`; **`react-day-picker` 10.0.2** for the
   calendar (new dependency; brings `date-fns` along; React 19 OK). Its own CSS is not
@@ -53,7 +55,7 @@ Then implement the files below.
 | `src/styles/forms.css`                          | new                | `input*`, `field*`, `switch*` classes                               |
 | `src/styles/overlays.css`                       | edit               | add `surface-popover` (date picker popup)                           |
 | `src/index.css`                                 | edit               | import `forms.css`                                                  |
-| `src/components/ui/useFieldIds.ts`              | new                | ids for label / hint / error wiring                                 |
+| `src/components/ui/use-field-ids.ts`            | new                | ids for label / hint / error wiring                                 |
 | `src/components/ui/Field.tsx`                   | new                | label + control + hint + error layout                               |
 | `src/components/ui/Input.tsx`                   | new                | `<Input>`                                                           |
 | `src/components/ui/Toggle.tsx`                  | new                | `<Toggle>` (Radix Switch)                                           |
@@ -274,7 +276,7 @@ Then implement the files below.
 @import './styles/overlays.css';
 ```
 
-### `src/components/ui/useFieldIds.ts` (new)
+### `src/components/ui/use-field-ids.ts` (new)
 
 ```ts
 import { useId } from 'react';
@@ -363,7 +365,7 @@ export function Field({
 ```tsx
 import type { InputHTMLAttributes, ReactNode, Ref } from 'react';
 import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Text input with optional label, hint and error message.
@@ -599,7 +601,7 @@ import { DayPicker } from 'react-day-picker';
 import { CALENDAR_CLASSES, formatDate, limitsToMatchers } from './calendar';
 import { CalendarIcon } from './CalendarIcon';
 import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Single-date picker: an input-styled button that opens a calendar popup.
@@ -705,7 +707,7 @@ import { DayPicker, type DateRange } from 'react-day-picker';
 import { formatDate, limitsToMatchers, RANGE_CALENDAR_CLASSES } from './calendar';
 import { CalendarIcon } from './CalendarIcon';
 import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Date range picker: a pill trigger showing "start → end" that opens a

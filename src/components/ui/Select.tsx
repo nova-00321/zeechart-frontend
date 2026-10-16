@@ -1,7 +1,7 @@
 import { Select as RadixSelect } from 'radix-ui';
 import type { ReactNode } from 'react';
-import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import Field from './Field';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Form select: a field that shows the chosen value and opens a list of options.
@@ -47,7 +47,7 @@ interface SelectProps<T extends string> {
   'aria-label'?: string;
 }
 
-export function Select<T extends string>({
+export default function Select<T extends string>({
   value,
   onValueChange,
   options,

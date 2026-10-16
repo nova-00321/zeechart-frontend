@@ -5,8 +5,8 @@ import {
   type TaskPriority,
   type TaskType,
 } from '../../../api/task-options';
-import { ColorPalette } from '../../../components/ui/ColorPalette';
-import { Select } from '../../../components/ui/Select';
+import ColorPalette from '../../../components/ui/ColorPalette';
+import Select from '../../../components/ui/Select';
 import { DEFAULT_TASK_COLOR, TASK_COLORS } from '../../../theme/task-colors';
 import { Section, Specimen } from './Specimen';
 

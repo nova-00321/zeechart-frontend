@@ -10,9 +10,9 @@ import {
   rangeModifiers,
   startOfToday,
 } from './calendar';
-import { CalendarIcon } from './CalendarIcon';
-import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import CalendarIcon from './CalendarIcon';
+import Field from './Field';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Date range picker: a pill trigger showing "start → end" that opens two
@@ -109,7 +109,7 @@ function CalendarPane({
   );
 }
 
-export function DateRangePicker({
+export default function DateRangePicker({
   value,
   onChange,
   label,

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Input } from '../../components/ui/Input';
+import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import { useAppStore } from '../../store/app-store';
 

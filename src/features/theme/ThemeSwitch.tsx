@@ -1,6 +1,6 @@
 import Tooltip from '../../components/ui/Tooltip';
 import { MonitorIcon, MoonIcon, SunIcon } from '../../components/icons/icons';
-import { useThemeMode, type ThemeChoice } from './useThemeMode';
+import { useThemeMode, type ThemeChoice } from './use-theme-mode';
 
 // The color theme, in the board's header: Light, Dark, or the system's. Remembered in this browser
 // (see useThemeMode); the chart's colors follow it (chart-colors.ts watches the same attribute).

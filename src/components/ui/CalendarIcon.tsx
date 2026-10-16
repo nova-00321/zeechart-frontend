@@ -1,5 +1,5 @@
 /** Calendar glyph for date-picker triggers (decorative). */
-export function CalendarIcon() {
+export default function CalendarIcon() {
   return (
     <svg
       viewBox="0 0 16 16"

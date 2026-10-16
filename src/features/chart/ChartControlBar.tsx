@@ -1,8 +1,8 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePicker';
+import DateRangePicker, { type DateRange } from '../../components/ui/DateRangePicker';
 import { toIsoDate } from '../../components/ui/calendar';
 import Tooltip from '../../components/ui/Tooltip';
-import { ZoomSlider } from '../../components/ui/ZoomSlider';
+import ZoomSlider from '../../components/ui/ZoomSlider';
 import { projectArchived, useAppStore } from '../../store/app-store';
 import { DEFAULT_ZOOM } from './chart-view-slice';
 import {

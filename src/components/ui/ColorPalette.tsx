@@ -29,7 +29,7 @@ interface ColorPaletteProps {
   'aria-label'?: string;
 }
 
-export function ColorPalette({
+export default function ColorPalette({
   colors,
   value,
   onValueChange,

@@ -23,7 +23,7 @@ interface ToggleProps {
   'aria-label'?: string;
 }
 
-export function Toggle({
+export default function Toggle({
   checked,
   onCheckedChange,
   label,

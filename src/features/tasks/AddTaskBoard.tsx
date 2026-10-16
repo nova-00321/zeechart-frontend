@@ -6,10 +6,10 @@ import {
   type TaskType,
 } from '../../api/task-options';
 import { defaultDateRange, toIsoDate } from '../../components/ui/calendar';
-import { ColorPalette } from '../../components/ui/ColorPalette';
-import { DateRangePicker, type DateRange } from '../../components/ui/DateRangePicker';
-import { Input } from '../../components/ui/Input';
-import { Select } from '../../components/ui/Select';
+import ColorPalette from '../../components/ui/ColorPalette';
+import DateRangePicker, { type DateRange } from '../../components/ui/DateRangePicker';
+import Input from '../../components/ui/Input';
+import Select from '../../components/ui/Select';
 import { useAppStore } from '../../store/app-store';
 import { DEFAULT_TASK_COLOR, TASK_COLORS } from '../../theme/task-colors';
 

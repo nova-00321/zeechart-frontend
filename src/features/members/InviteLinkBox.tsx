@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { copyLink, expiresOn } from './invite-link';
 
 /** The link just made: shown once (only a hash is kept), to copy and pass on. */
-export function InviteLinkBox({ url, expiresAt }: { url: string; expiresAt: string }) {
+export default function InviteLinkBox({ url, expiresAt }: { url: string; expiresAt: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-2">

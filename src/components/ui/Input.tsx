@@ -1,6 +1,6 @@
 import type { InputHTMLAttributes, ReactNode, Ref } from 'react';
-import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import Field from './Field';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Text input with optional label, hint and error message.
@@ -26,7 +26,7 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'>
 
 const SIZE_CLASS = { sm: 'input-sm', md: '', lg: 'input-lg' } as const;
 
-export function Input({
+export default function Input({
   label,
   hint,
   error,

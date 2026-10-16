@@ -2,9 +2,9 @@ import { Popover } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { CALENDAR_CLASSES, formatDate, limitsToMatchers } from './calendar';
-import { CalendarIcon } from './CalendarIcon';
-import { Field } from './Field';
-import { useFieldIds } from './useFieldIds';
+import CalendarIcon from './CalendarIcon';
+import Field from './Field';
+import { useFieldIds } from './use-field-ids';
 
 /*
  * Single-date picker: an input-styled button that opens a calendar popup.
@@ -35,7 +35,7 @@ interface DatePickerProps {
   fieldClassName?: string;
 }
 
-export function DatePicker({
+export default function DatePicker({
   value,
   onChange,
   label,

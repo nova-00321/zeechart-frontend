@@ -2,9 +2,9 @@ import { forgetVersions } from '../../api/row-versions';
 import { onSessionExpired, setToken } from '../../api/session';
 import { useAppStore } from '../../store/app-store';
 import { toast, useToastStore } from '../../store/toast-store';
-import { rememberSignOut } from './auth-store';
+import { rememberSignOut } from './auth-slice';
 
-// Signing out (#50); signing in and up are the auth slice's (auth-store.ts). The token lives in
+// Signing out (#50); signing in and up are the auth slice's (auth-slice.ts). The token lives in
 // api/session.ts; who is signed in lives in the store. Signing out puts the whole store back as it
 // starts (and forgets the row versions known), so the next person to sign in on this browser sees
 // nothing of the last one: no data, no chart settings, no busy flags. Loads still on their way drop
