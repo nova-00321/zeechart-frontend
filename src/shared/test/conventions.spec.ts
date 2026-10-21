@@ -96,8 +96,8 @@ describe('frontend naming conventions (#74)', () => {
 
   it('finds what it checks (so a moved src can not make it pass by finding nothing)', () => {
     const files = sources().map(shown);
-    expect(files).toContain('src/shared/ui/Input.tsx');
+    expect(files).toContain('src/shared/ui/components/Input.tsx');
     expect(files).toContain('src/modules/auth/auth-slice.ts');
-    expect(files).toContain('src/shared/ui/use-theme-mode.ts');
+    expect(files).toContain('src/shared/ui/hooks/use-theme-mode.ts');
   });
 });

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { startOfToday } from '../../shared/utils/date';
-import { defaultDateRange } from '../../shared/ui/calendar';
-import DatePicker from '../../shared/ui/DatePicker';
-import DateRangePicker, { type DateRange } from '../../shared/ui/DateRangePicker';
+import { defaultDateRange } from '../../shared/ui/lib/calendar';
+import DatePicker from '../../shared/ui/components/DatePicker';
+import DateRangePicker, { type DateRange } from '../../shared/ui/components/DateRangePicker';
 import { Section, Specimen } from './Specimen';
 
 const addDays = (date: Date, days: number) =>

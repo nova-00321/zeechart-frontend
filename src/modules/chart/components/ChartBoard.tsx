@@ -3,7 +3,7 @@ import '@xpyjs/gantt-react/style.css';
 import { useCallback, useMemo, useRef } from 'react';
 import type { Dependency, Task } from '../../../shared/api/types';
 import { ExitFullscreenIcon, FullscreenIcon } from '../../../shared/icons/icons';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { canEditProject, editLocked, useAppStore } from '../../../shared/store/app-store';
 import { useEditingTask } from '../../tasks';
 import ChartControlBar from './ChartControlBar';
@@ -28,11 +28,11 @@ import { usePointer } from '../hooks/use-pointer';
 import { useRowOrder } from '../hooks/use-row-order';
 import { useStableHandler } from '../hooks/use-stable-handler';
 import { useTimelineNavigation } from '../hooks/use-timeline-navigation';
-import { clearBadgeHover, installChartPatches } from '../konva-patches/chart-konva';
-import { useChartColors } from '../layout/chart-colors';
-import { buildChartData, endMarker, eventsLaneRow, fillerRows } from '../layout/chart-data';
-import { HALF_ROW_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT } from '../layout/chart-dimensions';
-import { dayWidth, effectiveRange, scaleFor } from '../layout/chart-view';
+import { clearBadgeHover, installChartPatches } from '../lib/konva-patches/chart-konva';
+import { useChartColors } from '../lib/layout/chart-colors';
+import { buildChartData, endMarker, eventsLaneRow, fillerRows } from '../lib/layout/chart-data';
+import { HALF_ROW_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT } from '../lib/layout/chart-dimensions';
+import { dayWidth, effectiveRange, scaleFor } from '../lib/layout/chart-view';
 
 // The timeline: a date header on top, the task list on the left (our TaskRow, in the chart's own
 // table so that it scrolls with the bars), and on the right the grid with a vertical line per day

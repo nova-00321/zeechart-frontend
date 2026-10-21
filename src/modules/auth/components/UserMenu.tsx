@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import Dropdown from '../../../shared/ui/Dropdown';
+import Dropdown from '../../../shared/ui/components/Dropdown';
 import { useAppStore } from '../../../shared/store/app-store';
 import { InviteModal } from '../../members';
 import { signOut } from '../lib/session';

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import Toggle from '../../shared/ui/Toggle';
+import Toggle from '../../shared/ui/components/Toggle';
 import { Section, Specimen } from './Specimen';
 
 export default function TogglesSection() {

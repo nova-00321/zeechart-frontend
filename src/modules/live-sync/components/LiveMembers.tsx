@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { CLIENT_ID } from '../../../shared/api/core/client';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { useAppStore } from '../../../shared/store/app-store';
 import type { LiveMember } from '../live-sync-slice';
 import { colorOf } from '../lib/member-color';

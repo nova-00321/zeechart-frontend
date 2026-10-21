@@ -2,7 +2,7 @@ import { clamp } from '../../../shared/utils/number';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Dependency, UpdateDependencyDto } from '../../../shared/api/types';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { TrashIcon } from '../../../shared/icons/icons';
 import { DEPENDENCY_TYPES, MAX_LAG_DAYS } from '../lib/dependency-format';
 

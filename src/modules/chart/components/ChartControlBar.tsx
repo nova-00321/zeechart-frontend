@@ -1,9 +1,9 @@
 import { DAY_MS } from '../../../shared/utils/date';
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import DateRangePicker, { type DateRange } from '../../../shared/ui/DateRangePicker';
+import DateRangePicker, { type DateRange } from '../../../shared/ui/components/DateRangePicker';
 import { toIsoDate } from '../../../shared/utils/date';
-import Tooltip from '../../../shared/ui/Tooltip';
-import ZoomSlider from '../../../shared/ui/ZoomSlider';
+import Tooltip from '../../../shared/ui/components/Tooltip';
+import ZoomSlider from '../../../shared/ui/components/ZoomSlider';
 import { projectArchived, useAppStore } from '../../../shared/store/app-store';
 import { DEFAULT_ZOOM } from '../chart-view-slice';
 import {
@@ -16,7 +16,7 @@ import {
   TodayIcon,
   ZoomInIcon,
 } from '../../../shared/icons/icons';
-import { effectiveRange, GRANULARITY_LABEL, type Granularity } from '../layout/chart-view';
+import { effectiveRange, GRANULARITY_LABEL, type Granularity } from '../lib/layout/chart-view';
 import { LiveMembers, ownsSelected } from '../../live-sync';
 import { MembersPanel } from '../../members';
 import { RevisionPanel, UndoRedo } from '../../revisions';

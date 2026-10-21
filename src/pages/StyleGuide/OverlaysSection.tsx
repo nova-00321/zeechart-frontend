@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import ContextMenu from '../../shared/ui/ContextMenu';
-import Modal from '../../shared/ui/Modal';
-import Tooltip from '../../shared/ui/Tooltip';
+import ContextMenu from '../../shared/ui/components/ContextMenu';
+import Modal from '../../shared/ui/components/Modal';
+import Tooltip from '../../shared/ui/components/Tooltip';
 import { toast } from '../../shared/store/toast-store';
 import { CopyIcon, PlusIcon, TrashIcon } from '../../shared/icons/icons';
 import { Section, Specimen } from './Specimen';

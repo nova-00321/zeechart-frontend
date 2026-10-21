@@ -2,11 +2,11 @@ import { DAY_MS } from '../../../shared/utils/date';
 import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ProjectEvent } from '../../../shared/api/types';
 import { useAppStore } from '../../../shared/store/app-store';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { PlusIcon } from '../../../shared/icons/icons';
-import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from '../layout/chart-axis';
-import { scrollLeftOf, scrollToPosition, scrollTopOf } from '../interactions/chart-scroll';
-import type { EventLayout } from '../layout/event-layout';
+import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from '../lib/layout/chart-axis';
+import { scrollLeftOf, scrollToPosition, scrollTopOf } from '../lib/interactions/chart-scroll';
+import type { EventLayout } from '../lib/layout/event-layout';
 import { formatDay } from '../../../shared/utils/date';
 
 // The project's events on the chart. They are HTML laid over the chart's canvas, not shapes in it,

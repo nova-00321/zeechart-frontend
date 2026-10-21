@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useAppStore } from '../../../shared/store/app-store';
-import { taskAtPoint } from '../konva-patches/chart-konva';
-import { isLocked } from '../layout/chart-dimensions';
+import { taskAtPoint } from '../lib/konva-patches/chart-konva';
+import { isLocked } from '../lib/layout/chart-dimensions';
 
 /**
  * A double tap on a bar opens the editor (on a phone the chart answers no taps, and the task lists

@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { registerChartAnchors } from '../../live-sync';
-import { chartAnchors } from '../interactions/chart-cursor-anchors';
-import { currentRowHeight, HEADER_HEIGHT } from '../layout/chart-dimensions';
+import { chartAnchors } from '../lib/interactions/chart-cursor-anchors';
+import { currentRowHeight, HEADER_HEIGHT } from '../lib/layout/chart-dimensions';
 
 /**
  * Others' pointers over the chart are sent as a day and a row, and shown at that day and row here

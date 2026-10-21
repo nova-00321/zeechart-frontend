@@ -9,11 +9,11 @@ import {
   type RefObject,
 } from 'react';
 import { useAppStore } from '../../../shared/store/app-store';
-import { chartHover } from '../interactions/chart-hover';
-import { watchBarReorder } from '../interactions/chart-bar-reorder';
-import { isFiller, type ChartItem } from '../layout/chart-data';
-import { currentRowHeight, HEADER_HEIGHT } from '../layout/chart-dimensions';
-import { placeAfterRowDrag, reloadRows } from '../layout/chart-rows';
+import { chartHover } from '../lib/interactions/chart-hover';
+import { watchBarReorder } from '../lib/interactions/chart-bar-reorder';
+import { isFiller, type ChartItem } from '../lib/layout/chart-data';
+import { currentRowHeight, HEADER_HEIGHT } from '../lib/layout/chart-dimensions';
+import { placeAfterRowDrag, reloadRows } from '../lib/layout/chart-rows';
 
 interface RowOrder {
   /** The tasks as the chart's tree (see buildChartData). */

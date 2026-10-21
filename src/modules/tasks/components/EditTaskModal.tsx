@@ -1,20 +1,22 @@
-import { DAY_MS } from '../../../shared/utils/date';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { versionOf, withBaseVersions } from '../../../shared/api/core/row-versions';
 import type { TaskPriority, TaskType } from '../lib/task-options';
-import type { Dependency, DependencyType, Task } from '../../../shared/api/types';
-import { addDaysIso, toIsoDate } from '../../../shared/utils/date';
-import ColorPalette from '../../../shared/ui/ColorPalette';
-import DatePicker from '../../../shared/ui/DatePicker';
-import Input from '../../../shared/ui/Input';
-import Modal from '../../../shared/ui/Modal';
-import Popover from '../../../shared/ui/Popover';
-import Select from '../../../shared/ui/Select';
+import type { Task } from '../../../shared/api/types';
+import { DAY_MS, addDaysIso, parseDay, toIsoDate } from '../../../shared/utils/date';
+import ColorPalette from '../../../shared/ui/components/ColorPalette';
+import DatePicker from '../../../shared/ui/components/DatePicker';
+import Input from '../../../shared/ui/components/Input';
+import Modal from '../../../shared/ui/components/Modal';
+import Popover from '../../../shared/ui/components/Popover';
+import Select from '../../../shared/ui/components/Select';
 import { canEditProject, useAppStore } from '../../../shared/store/app-store';
 import { TASK_COLORS } from '../../../shared/theme/task-colors';
-import { CloseIcon, MinusIcon, PlusIcon } from '../../../shared/icons/icons';
+import { toDraft, type LinkDraft } from '../lib/link-draft';
+import { saveLinks } from '../lib/save-links';
+import { parentChoices, tasksInside } from '../lib/task-parents';
+import { Choice, Labelled } from './FormBits';
 import { DeleteTasksDialog } from './TaskDialogs';
-import { parseDay } from '../../../shared/utils/date';
+import TaskLinksField from './TaskLinksField';
 
 // Edits one task: name, color, dates, priority, type, progress, parent group, the tasks it follows
 // (its dependencies) and notes. The form is mounted only while the dialog is open, so it starts from
@@ -41,81 +43,6 @@ const TYPES: { value: TaskType; label: string; icon: ReactNode }[] = [
     icon: <span className="h-1.5 w-3.5 rounded-t-sm border-x-2 border-t-2 border-current" />,
   },
 ];
-
-const LINK_TYPES: DependencyType[] = ['FS', 'SS', 'FF', 'SF'];
-const LINK_NAMES: Record<DependencyType, string> = {
-  FS: 'finish to start',
-  SS: 'start to start',
-  FF: 'finish to finish',
-  SF: 'start to finish',
-};
-const MAX_LAG = 365;
-
-/** A link into this task as edited here: `id` is missing for one added in this dialog. */
-interface LinkDraft {
-  id?: string;
-  fromTaskId: string;
-  type: DependencyType;
-  lagDays: number;
-}
-
-const toDraft = (link: Dependency): LinkDraft => ({
-  id: link.id,
-  fromTaskId: link.fromTaskId,
-  type: link.type as DependencyType,
-  lagDays: link.lagDays,
-});
-
-/** A small labelled block, the way the dialog's fields are titled. */
-function Labelled({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="field-label">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-/** A choice of one, drawn as a row of pill buttons. */
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  pressed,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string; icon?: ReactNode }[];
-  onChange: (value: T) => void;
-  /** Classes for the chosen option. */
-  pressed: (value: T) => string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map((option) => {
-        const on = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-label font-semibold transition-colors ${
-              on
-                ? pressed(option.value)
-                : 'border-transparent bg-field text-ink-muted hover:text-ink'
-            }`}
-            onClick={() => onChange(option.value)}
-          >
-            {option.icon}
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export default function EditTaskModal({ task, onClose }: { task: Task; onClose: () => void }) {
   const tasks = useAppStore((state) => state.tasks);
@@ -148,38 +75,8 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   const byId = useMemo(() => new Map(tasks.map((item) => [item.id, item])), [tasks]);
   const hasChildren = tasks.some((item) => item.parentId === task.id);
   // The task and everything inside it: none of them can be its group.
-  const inside = useMemo(() => {
-    const ids = new Set([task.id]);
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const item of tasks) {
-        if (item.parentId && ids.has(item.parentId) && !ids.has(item.id)) {
-          ids.add(item.id);
-          grew = true;
-        }
-      }
-    }
-    return ids;
-  }, [tasks, task.id]);
-  // What it can go into: a group, or a plain task (which then becomes a group, as when a row is
-  // dropped onto it). Not a milestone, which holds no tasks. Listed in the chart's order, indented
-  // by level.
-  const parents = useMemo(() => {
-    const list: { value: string; label: string }[] = [];
-    const walk = (parentId: string | null, depth: number) =>
-      tasks
-        .filter((item) => item.parentId === parentId)
-        .sort((a, b) => a.order - b.order)
-        .forEach((item) => {
-          if (inside.has(item.id)) return;
-          if (item.type !== 'milestone') {
-            list.push({ value: item.id, label: `${'   '.repeat(depth)}${item.name}` });
-          }
-          walk(item.id, depth + 1);
-        });
-    walk(null, 0);
-    return list;
-  }, [tasks, inside]);
+  const inside = useMemo(() => tasksInside(tasks, task.id), [tasks, task.id]);
+  const parents = useMemo(() => parentChoices(tasks, inside), [tasks, inside]);
   const becomesGroup = byId.get(parentId)?.type === 'task';
   const linkable = tasks.filter(
     (item) => !inside.has(item.id) && !links.some((link) => link.fromTaskId === item.id),
@@ -251,51 +148,14 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
       const patch = fieldPatch();
       if (Object.keys(patch).length > 0 && !(await store.updateTask(task.id, patch))) return false;
       if (!allowed()) return false;
-      // Links: the ones removed, then the ones changed, then the new ones. Each one done is noted
-      // at once (saved: the base; added: its id), so a retry after a refusal only does the rest.
-      let saved = initialLinks;
-      let drafts = links;
-      const note = () => {
-        setInitialLinks(saved);
-        setLinks(drafts);
-      };
-      for (const old of initialLinks) {
-        if (links.some((link) => link.id === old.id)) continue;
-        const message = await store.removeDependency(old.id!);
-        if (message) return (note(), setLinkError(message), false);
-        saved = saved.filter((item) => item.id !== old.id);
+      // Links: what was done is noted at once, so a retry after a refusal only does the rest.
+      const result = await saveLinks(task.id, initialLinks, links);
+      setInitialLinks(result.saved);
+      setLinks(result.drafts);
+      if (result.error) {
+        setLinkError(result.error);
+        return false;
       }
-      for (const [index, link] of links.entries()) {
-        const old = initialLinks.find((item) => item.id === link.id);
-        if (link.id && old && (old.type !== link.type || old.lagDays !== link.lagDays)) {
-          const message = await store.updateDependency(link.id, {
-            type: link.type,
-            lagDays: link.lagDays,
-          });
-          if (message) return (note(), setLinkError(message), false);
-          saved = saved.map((item) => (item.id === link.id ? { ...link } : item));
-        }
-        if (!link.id) {
-          const message = await store.createDependency(
-            link.fromTaskId,
-            task.id,
-            link.type,
-            link.lagDays,
-          );
-          if (message) return (note(), setLinkError(message), false);
-          const made = useAppStore
-            .getState()
-            .dependencies.find(
-              (item) => item.fromTaskId === link.fromTaskId && item.toTaskId === task.id,
-            );
-          if (made) {
-            const added = { ...link, id: made.id };
-            saved = [...saved, added];
-            drafts = drafts.map((item, at) => (at === index ? added : item));
-          }
-        }
-      }
-      note();
       return true;
     });
     // Links push tasks, groups refit: the stored dates are loaded, but not waited for (it waits for
@@ -315,11 +175,6 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
       .deleteTasks([task.id])
       .then((deleted) => deleted && onClose());
   };
-
-  const setLink = (index: number, change: Partial<LinkDraft>) =>
-    setLinks((current) =>
-      current.map((link, at) => (at === index ? { ...link, ...change } : link)),
-    );
 
   return (
     <>
@@ -476,92 +331,13 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
               </div>
             </div>
 
-            <Labelled label="Dependencies">
-              <div className="flex flex-col gap-1.5">
-                {links.length === 0 && (
-                  <span className="text-caption text-ink-muted">It follows no other task.</span>
-                )}
-                {links.map((link, index) => {
-                  const from = byId.get(link.fromTaskId);
-                  return (
-                    <div
-                      key={link.id ?? `new-${link.fromTaskId}`}
-                      className="flex items-center gap-2 rounded-lg border border-line bg-field px-2.5 py-1.5"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">
-                        {from?.name ?? 'A deleted task'}
-                      </span>
-                      <div role="radiogroup" aria-label="Link type" className="flex gap-1">
-                        {LINK_TYPES.map((kind) => (
-                          <button
-                            key={kind}
-                            type="button"
-                            role="radio"
-                            aria-checked={link.type === kind}
-                            title={LINK_NAMES[kind]}
-                            className={`rounded px-1.5 py-0.5 text-caption font-semibold ${
-                              link.type === kind
-                                ? 'bg-accent text-card'
-                                : 'text-ink-muted hover:bg-hover hover:text-ink'
-                            }`}
-                            onClick={() => setLink(index, { type: kind })}
-                          >
-                            {kind}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label="One day less"
-                        className="btn btn-sm btn-ghost btn-icon"
-                        disabled={link.lagDays <= -MAX_LAG}
-                        onClick={() => setLink(index, { lagDays: link.lagDays - 1 })}
-                      >
-                        <MinusIcon />
-                      </button>
-                      <span
-                        className="w-10 text-center text-caption tabular-nums"
-                        aria-label={`Lag ${link.lagDays} days`}
-                      >
-                        {link.lagDays} d
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="One day more"
-                        className="btn btn-sm btn-ghost btn-icon"
-                        disabled={link.lagDays >= MAX_LAG}
-                        onClick={() => setLink(index, { lagDays: link.lagDays + 1 })}
-                      >
-                        <PlusIcon />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove the link from ${from?.name ?? 'this task'}`}
-                        className="btn btn-sm btn-ghost btn-icon"
-                        onClick={() =>
-                          setLinks((current) => current.filter((_, at) => at !== index))
-                        }
-                      >
-                        <CloseIcon />
-                      </button>
-                    </div>
-                  );
-                })}
-                {linkable.length > 0 && (
-                  <Select
-                    aria-label="Add a task this one follows"
-                    className="input-sm"
-                    placeholder="+ Add a task this one follows…"
-                    value=""
-                    onValueChange={(fromTaskId) =>
-                      setLinks((current) => [...current, { fromTaskId, type: 'FS', lagDays: 0 }])
-                    }
-                    options={linkable.map((item) => ({ value: item.id, label: item.name }))}
-                  />
-                )}
-                {linkError && <span className="text-caption text-danger">{linkError}</span>}
-              </div>
-            </Labelled>
+            <TaskLinksField
+              links={links}
+              setLinks={setLinks}
+              tasksById={byId}
+              linkable={linkable}
+              error={linkError}
+            />
 
             <Labelled label="Notes">
               <textarea

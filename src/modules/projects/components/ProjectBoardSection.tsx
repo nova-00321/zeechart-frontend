@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import Dropdown from '../../../shared/ui/Dropdown';
-import Input from '../../../shared/ui/Input';
-import Modal from '../../../shared/ui/Modal';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Dropdown from '../../../shared/ui/components/Dropdown';
+import Input from '../../../shared/ui/components/Input';
+import Modal from '../../../shared/ui/components/Modal';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import type { Project } from '../../../shared/api/types';
 import { useAppStore } from '../../../shared/store/app-store';
 import {

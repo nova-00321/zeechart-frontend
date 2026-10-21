@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { onSaveDone } from '../../../shared/api/core/client';
 import { RedoIcon, UndoIcon } from '../../../shared/icons/icons';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { editLocked, projectArchived, useAppStore } from '../../../shared/store/app-store';
 import { onProjectChanged } from '../../live-sync';
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../../../shared/store/app-store';
-import { chartHover } from '../interactions/chart-hover';
-import { actOnBadge, isOverBadge, updateBadgeHover } from '../konva-patches/chart-konva';
-import { isLocked } from '../layout/chart-dimensions';
-import { isFiller, type ChartItem } from '../layout/chart-data';
+import { chartHover } from '../lib/interactions/chart-hover';
+import { actOnBadge, isOverBadge, updateBadgeHover } from '../lib/konva-patches/chart-konva';
+import { isLocked } from '../lib/layout/chart-dimensions';
+import { isFiller, type ChartItem } from '../lib/layout/chart-data';
 
 interface BarSelection {
   instanceOf: () => { render?: () => void } | undefined;

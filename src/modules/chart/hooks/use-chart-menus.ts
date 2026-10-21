@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useAppStore } from '../../../shared/store/app-store';
 import { TASK_COLORS } from '../../../shared/theme/task-colors';
 import type { ChartMenuState } from '../components/ChartMenu';
-import { chartHover } from '../interactions/chart-hover';
-import { isEmptyGrid } from '../interactions/chart-scroll';
-import { addDaysIso } from '../layout/chart-axis';
-import { isFiller, type ChartItem } from '../layout/chart-data';
-import { isLocked } from '../layout/chart-dimensions';
+import { chartHover } from '../lib/interactions/chart-hover';
+import { isEmptyGrid } from '../lib/interactions/chart-scroll';
+import { addDaysIso } from '../lib/layout/chart-axis';
+import { isFiller, type ChartItem } from '../lib/layout/chart-data';
+import { isLocked } from '../lib/layout/chart-dimensions';
 import { useOnLock } from './use-on-lock';
 
 const NEW_NAMES = { task: 'New task', milestone: 'New milestone', group: 'New group' } as const;

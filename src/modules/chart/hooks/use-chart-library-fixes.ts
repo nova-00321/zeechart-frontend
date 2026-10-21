@@ -1,9 +1,9 @@
 import type { IOptions } from '@xpyjs/gantt-react';
 import { useEffect } from 'react';
-import { stopTodayBounce } from '../interactions/chart-scroll';
-import { stopDragEndAxisWidening } from '../konva-patches/chart-dragend';
-import { guardScrollbarAfterDestroy } from '../konva-patches/chart-scrollbar-guard';
-import { setTableCollapsed } from '../layout/chart-axis';
+import { stopTodayBounce } from '../lib/interactions/chart-scroll';
+import { stopDragEndAxisWidening } from '../lib/konva-patches/chart-dragend';
+import { guardScrollbarAfterDestroy } from '../lib/konva-patches/chart-scrollbar-guard';
+import { setTableCollapsed } from '../lib/layout/chart-axis';
 import { PHONE_QUERY, useMediaQuery } from './use-media-query';
 
 /**

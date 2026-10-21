@@ -3,10 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { Dependency, DependencyType, Task } from '../../../shared/api/types';
 import { useAppStore } from '../../../shared/store/app-store';
 import { isLinkBroken, type LinkNoticeState } from '../../dependencies';
-import { chartHover } from '../interactions/chart-hover';
-import { scrollLeftOf, scrollToPosition, scrollTopOf } from '../interactions/chart-scroll';
-import { clearLinkSelection, onChartDraw } from '../konva-patches/chart-konva';
-import { isLocked } from '../layout/chart-dimensions';
+import { chartHover } from '../lib/interactions/chart-hover';
+import { scrollLeftOf, scrollToPosition, scrollTopOf } from '../lib/interactions/chart-scroll';
+import { clearLinkSelection, onChartDraw } from '../lib/konva-patches/chart-konva';
+import { isLocked } from '../lib/layout/chart-dimensions';
 import { useOnLock } from './use-on-lock';
 
 interface LinkSelection {

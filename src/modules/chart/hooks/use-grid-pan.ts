@@ -4,7 +4,7 @@ import {
   scrollLeftOf,
   scrollToPosition,
   scrollTopOf,
-} from '../interactions/chart-scroll';
+} from '../lib/interactions/chart-scroll';
 
 /**
  * Panning: pressing on the empty grid and dragging scrolls the timeline, sideways and up or down.

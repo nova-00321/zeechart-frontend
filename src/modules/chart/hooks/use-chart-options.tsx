@@ -4,10 +4,10 @@ import type { Dependency, Task } from '../../../shared/api/types';
 import { toIsoDate } from '../../../shared/utils/date';
 import { TaskRow } from '../../tasks';
 import { EventsLaneLabel } from '../components/EventLayer';
-import { scrollTopOf } from '../interactions/chart-scroll';
-import type { createCellHost } from '../konva-patches/chart-cell-host';
-import { LINK_WIDTH } from '../konva-patches/chart-konva';
-import { EVENTS_LANE_ID, isEventsLane, isFiller, type ChartItem } from '../layout/chart-data';
+import { scrollTopOf } from '../lib/interactions/chart-scroll';
+import type { createCellHost } from '../lib/konva-patches/chart-cell-host';
+import { LINK_WIDTH } from '../lib/konva-patches/chart-konva';
+import { EVENTS_LANE_ID, isEventsLane, isFiller, type ChartItem } from '../lib/layout/chart-data';
 import {
   BAR_HEIGHT,
   currentRowHeight,
@@ -15,11 +15,11 @@ import {
   handlerWidth,
   HEADER_HEIGHT,
   TABLE_WIDTH,
-} from '../layout/chart-dimensions';
-import { withAlpha, type ChartColors } from '../layout/chart-colors';
-import { forgetColumnWidths, isExpanded } from '../layout/chart-rows';
+} from '../lib/layout/chart-dimensions';
+import { withAlpha, type ChartColors } from '../lib/layout/chart-colors';
+import { forgetColumnWidths, isExpanded } from '../lib/layout/chart-rows';
 import { useCanvasLabels } from './use-canvas-labels';
-import type { scaleFor } from '../layout/chart-view';
+import type { scaleFor } from '../lib/layout/chart-view';
 
 const noop = () => undefined;
 

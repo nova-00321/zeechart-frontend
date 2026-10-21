@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expiresOn } from '../../modules/members/lib/invite-link';
 import { formatDay } from './date';
-import { formatDate } from '../ui/calendar';
+import { formatDate } from '../ui/lib/calendar';
 
 // The date helpers print exactly what they printed before their formats moved into one module
 // (#75): each is compared with a format made the way it used to make its own. Doesn't import the

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import Input from '../../../shared/ui/Input';
-import Modal from '../../../shared/ui/Modal';
+import Input from '../../../shared/ui/components/Input';
+import Modal from '../../../shared/ui/components/Modal';
 import { useAppStore } from '../../../shared/store/app-store';
 
 // The two confirmations a task action can need, shared by the task board and the chart's

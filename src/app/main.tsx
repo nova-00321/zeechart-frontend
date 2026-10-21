@@ -8,7 +8,7 @@ import '@fontsource/ibm-plex-sans/700.css';
 import '../shared/theme/index.css';
 import App from './App.tsx';
 import { reloadOnStaleChunks } from './stale-chunks';
-import { applyStoredTheme } from '../shared/ui/use-theme-mode';
+import { applyStoredTheme } from '../shared/ui/hooks/use-theme-mode';
 import { useAppStore } from '../shared/store/app-store';
 
 // The remembered Light / Dark choice, before anything is drawn (no flash of the other theme).

@@ -1,8 +1,8 @@
 import { useLayoutEffect } from 'react';
 import type { Dependency, Task } from '../../../shared/api/types';
-import { barLabels, linkLags } from '../konva-patches/chart-konva';
-import type { ChartColors } from '../layout/chart-colors';
-import { BAR_HEIGHT, HALF_BAR_HEIGHT } from '../layout/chart-dimensions';
+import { barLabels, linkLags } from '../lib/konva-patches/chart-konva';
+import type { ChartColors } from '../lib/layout/chart-colors';
+import { BAR_HEIGHT, HALF_BAR_HEIGHT } from '../lib/layout/chart-dimensions';
 
 /**
  * What the canvas hooks draw (see chart-konva): the lag badges and the names on the bars. Set before

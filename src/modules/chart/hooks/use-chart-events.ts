@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react
 import type { ProjectEvent } from '../../../shared/api/types';
 import { useAppStore } from '../../../shared/store/app-store';
 import type { EventDraft } from '../components/EventLayer';
-import { useEventLayout } from '../layout/event-layout';
+import { useEventLayout } from '../lib/layout/event-layout';
 import { useOnLock } from './use-on-lock';
 
 /** No events: what the layout is given while the Events row is hidden. */

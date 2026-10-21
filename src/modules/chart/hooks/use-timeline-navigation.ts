@@ -10,9 +10,9 @@ import {
   scrollDateToCenter,
   scrollToX,
   type AxisDate,
-} from '../interactions/chart-scroll';
-import { tableWidth } from '../layout/chart-dimensions';
-import { rangeIncluding } from '../layout/chart-view';
+} from '../lib/interactions/chart-scroll';
+import { tableWidth } from '../lib/layout/chart-dimensions';
+import { rangeIncluding } from '../lib/layout/chart-view';
 
 interface Navigation {
   ganttRef: RefObject<XGanttReactRef | null>;

@@ -6,11 +6,11 @@ import {
   type TaskType,
 } from '../lib/task-options';
 import { toIsoDate } from '../../../shared/utils/date';
-import { defaultDateRange } from '../../../shared/ui/calendar';
-import ColorPalette from '../../../shared/ui/ColorPalette';
-import DateRangePicker, { type DateRange } from '../../../shared/ui/DateRangePicker';
-import Input from '../../../shared/ui/Input';
-import Select from '../../../shared/ui/Select';
+import { defaultDateRange } from '../../../shared/ui/lib/calendar';
+import ColorPalette from '../../../shared/ui/components/ColorPalette';
+import DateRangePicker, { type DateRange } from '../../../shared/ui/components/DateRangePicker';
+import Input from '../../../shared/ui/components/Input';
+import Select from '../../../shared/ui/components/Select';
 import { useAppStore } from '../../../shared/store/app-store';
 import { DEFAULT_TASK_COLOR, TASK_COLORS } from '../../../shared/theme/task-colors';
 

@@ -8,7 +8,7 @@ import OverlaysSection from './OverlaysSection';
 import SelectsSection from './SelectsSection';
 import { Section, Specimen } from './Specimen';
 import TogglesSection from './TogglesSection';
-import { useThemeMode, type ThemeChoice } from '../../shared/ui/use-theme-mode';
+import { useThemeMode, type ThemeChoice } from '../../shared/ui/hooks/use-theme-mode';
 
 const NAV = [
   { id: 'colors', label: 'Colors' },

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import Input from '../../../shared/ui/Input';
+import Input from '../../../shared/ui/components/Input';
 import { useAppStore } from '../../../shared/store/app-store';
 import {
   emailError,

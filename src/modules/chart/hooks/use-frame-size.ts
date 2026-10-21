@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { HEADER_HEIGHT, tableWidth } from '../layout/chart-dimensions';
+import { HEADER_HEIGHT, tableWidth } from '../lib/layout/chart-dimensions';
 import { PHONE_QUERY } from './use-media-query';
 
 /**

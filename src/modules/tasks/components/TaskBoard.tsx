@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TASK_PRIORITY_OPTIONS } from '../lib/task-options';
-import Dropdown from '../../../shared/ui/Dropdown';
-import Modal from '../../../shared/ui/Modal';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Dropdown from '../../../shared/ui/components/Dropdown';
+import Modal from '../../../shared/ui/components/Modal';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { canEditProject, useAppStore } from '../../../shared/store/app-store';
 import { CloseIcon, ExpandIcon, FlagIcon, GroupIcon, TrashIcon } from '../../../shared/icons/icons';
 import EditTaskModal from './EditTaskModal';

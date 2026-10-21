@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Project } from '../../../shared/api/types';
-import Modal from '../../../shared/ui/Modal';
-import Input from '../../../shared/ui/Input';
+import Modal from '../../../shared/ui/components/Modal';
+import Input from '../../../shared/ui/components/Input';
 import { useAppStore } from '../../../shared/store/app-store';
 import { copyLink, inviteUrl } from '../lib/invite-link';
 import InviteLinkBox from './InviteLinkBox';

@@ -1,12 +1,12 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '../../../shared/store/app-store';
 import { toast } from '../../../shared/store/toast-store';
-import { chartHover } from '../interactions/chart-hover';
-import { scrollLeftOf } from '../interactions/chart-scroll';
-import { findSnap, snapDates, type SnapTarget } from '../interactions/chart-snap';
-import { onChartDraw } from '../konva-patches/chart-konva';
-import { isFiller, type ChartItem } from '../layout/chart-data';
-import { HEADER_HEIGHT } from '../layout/chart-dimensions';
+import { chartHover } from '../lib/interactions/chart-hover';
+import { scrollLeftOf } from '../lib/interactions/chart-scroll';
+import { findSnap, snapDates, type SnapTarget } from '../lib/interactions/chart-snap';
+import { onChartDraw } from '../lib/konva-patches/chart-konva';
+import { isFiller, type ChartItem } from '../lib/layout/chart-data';
+import { HEADER_HEIGHT } from '../lib/layout/chart-dimensions';
 
 /** "YYYY-MM-DD" from a date the chart hands back (a string, or a dayjs object). */
 const toDay = (value: unknown): string =>

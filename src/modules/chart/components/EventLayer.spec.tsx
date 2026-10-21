@@ -11,7 +11,7 @@ import { EventStrip } from './EventLayer';
 const DAY = 30;
 const FIRST = Date.UTC(2026, 10, 1);
 const dayAt = (index: number) => new Date(FIRST + index * 86_400_000).toISOString().slice(0, 10);
-vi.mock('../layout/chart-axis', async (original) => ({
+vi.mock('../lib/layout/chart-axis', async (original) => ({
   ...(await original<object>()),
   leftOfDay: (_: unknown, iso: string) => ((Date.parse(iso) - FIRST) / 86_400_000) * DAY,
   dayAtLeft: (_: unknown, x: number) => dayAt(Math.floor(x / DAY)),

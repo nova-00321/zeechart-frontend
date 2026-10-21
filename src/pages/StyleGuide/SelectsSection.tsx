@@ -5,8 +5,8 @@ import {
   type TaskPriority,
   type TaskType,
 } from '../../modules/tasks';
-import ColorPalette from '../../shared/ui/ColorPalette';
-import Select from '../../shared/ui/Select';
+import ColorPalette from '../../shared/ui/components/ColorPalette';
+import Select from '../../shared/ui/components/Select';
 import { DEFAULT_TASK_COLOR, TASK_COLORS } from '../../shared/theme/task-colors';
 import { Section, Specimen } from './Specimen';
 

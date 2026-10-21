@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Invitation, Member, MemberRole } from '../../../shared/api/types';
 import { CloseIcon, LinkIcon, UserPlusIcon, UsersIcon } from '../../../shared/icons/icons';
-import Popover from '../../../shared/ui/Popover';
-import Tooltip from '../../../shared/ui/Tooltip';
+import Popover from '../../../shared/ui/components/Popover';
+import Tooltip from '../../../shared/ui/components/Tooltip';
 import { useAppStore } from '../../../shared/store/app-store';
 import { expiresOn } from '../lib/invite-link';
 import InviteModal from './InviteModal';

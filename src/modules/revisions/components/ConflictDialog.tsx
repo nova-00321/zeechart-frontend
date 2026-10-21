@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { onConflict } from '../../../shared/api/core/row-versions';
-import Modal from '../../../shared/ui/Modal';
+import Modal from '../../../shared/ui/components/Modal';
 import { useAppStore } from '../../../shared/store/app-store';
 
 // When a save is refused because someone else changed the same thing meanwhile (backend #21), this

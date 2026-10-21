@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { createCellHost } from '../konva-patches/chart-cell-host';
-import { EVENTS_LANE_ID, type ChartItem } from '../layout/chart-data';
+import { createCellHost } from '../lib/konva-patches/chart-cell-host';
+import { EVENTS_LANE_ID, type ChartItem } from '../lib/layout/chart-data';
 
 /**
  * Lets table cells hold React components. A task keeps the same cell element for as long as it

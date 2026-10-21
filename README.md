@@ -41,23 +41,29 @@ CI runs lint, typecheck, tests, build and the bundle check on every pull request
   design-token and component style guide, routed at `/style-guide` in `npm run dev` only (never in a build).
 - `src/modules/<name>/`: one folder per function (auth, chart, tasks, dependencies, events,
   projects, members, revisions, live-sync), all laid out the same way: `components/` (UI),
-  `hooks/`, `lib/` (plain logic), a `*-slice.ts` (its state) and an `index.ts`. Other code imports
+  `hooks/`, `lib/` (plain logic), a `*-slice.ts` (its state) and an `index.ts`. A module with a lot of
+  state splits it into `slices/` (`tasks/`), and `chart/` keeps its own `lib/layout`, `lib/interactions`
+  and `lib/konva-patches`. Other code imports
   a module only through its `index.ts`. The slices are what the app store
-  (`src/shared/store/app-store.ts`) is built from, and only slices call the API.
+  (`src/shared/store/app-store.ts`) is built from, and only slices call the API. The app store sits in
+  `shared/` on purpose: every module reads it (`useAppStore`) and it composes every slice, so it can't
+  belong to either side.
 - `src/shared/`: what every module uses.
   - `api/`: `send(verb, route, { params, body })` (`index.ts`), the routes (`routes.ts`), what a
     failure says (`messages.ts`), the client, errors, token and row versions (`core/`) and the
     types (`types/`).
   - `store/`: the app store, the toast store and the message store (every message the app tells).
-  - `ui/`: building blocks (inputs, selects, date pickers, dialogs, the theme switch...), `icons/`.
+  - `ui/`: building blocks, laid out like a module: `components/` (inputs, selects, date pickers,
+    dialogs, the theme switch...), `hooks/`, `lib/` (the calendar's styling). `icons/` next to it.
   - `theme/`: design tokens, and the light and dark themes.
   - `utils/`: plain helpers any module may use: days and date formats (`date.ts`, `date-format.ts`,
     with the one `DAY_MS`), `localStorage` that never throws (`storage.ts`), `timeAgo` (`time.ts`),
     `clamp` (`number.ts`).
-  - `test/`: test setup and helpers, and the naming-rule checks (`conventions.spec.ts`).
+  - `test/`: test setup and helpers (`api-mocks.ts` stands in for `send` in the slice and screen
+    tests), and the naming-rule checks (`conventions.spec.ts`).
 
 Naming: components `PascalCase.tsx` (one component: default export), hooks `use-kebab-case.ts`,
-state `*-slice.ts`. `src/conventions.spec.ts` checks these.
+state `*-slice.ts`. `src/shared/test/conventions.spec.ts` checks these.
 
 ## Docs
 

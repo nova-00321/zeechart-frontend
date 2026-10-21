@@ -4,7 +4,7 @@ import { AddTaskBoard, TaskBoard } from '../../modules/tasks';
 import { ChartBoard } from '../../modules/chart';
 import { ProjectBoardSection, useProjectRoute } from '../../modules/projects';
 
-import ThemeSwitch from '../../shared/ui/ThemeSwitch';
+import ThemeSwitch from '../../shared/ui/components/ThemeSwitch';
 
 import { UserMenu } from '../../modules/auth';
 import { NotificationMenu } from '../../modules/members';
