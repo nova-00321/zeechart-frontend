@@ -1,3 +1,4 @@
+import { DAY_MS } from '../../../shared/utils/date';
 import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ProjectEvent } from '../../../shared/api/types';
 import { useAppStore } from '../../../shared/store/app-store';
@@ -6,7 +7,7 @@ import { PlusIcon } from '../../../shared/icons/icons';
 import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from '../layout/chart-axis';
 import { scrollLeftOf, scrollToPosition, scrollTopOf } from '../interactions/chart-scroll';
 import type { EventLayout } from '../layout/event-layout';
-import { formatDay } from '../../tasks';
+import { formatDay } from '../../../shared/utils/date';
 
 // The project's events on the chart. They are HTML laid over the chart's canvas, not shapes in it,
 // so they are real buttons (focus, tooltips, clicks) and take the page's fonts and colors. Three
@@ -122,7 +123,7 @@ const GRIP = 8;
 /** How far the pointer has to move, in pixels, before a press on a bar is a drag and not a click. */
 const DRAG_THRESHOLD = 4;
 const dayDiff = (from: string, to: string) =>
-  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+  Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 
 /** The first row of the chart: the events' bars, and a lane that makes an event where it is clicked. */
 export function EventStrip({

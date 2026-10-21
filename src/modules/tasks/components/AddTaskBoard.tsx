@@ -5,7 +5,8 @@ import {
   type TaskPriority,
   type TaskType,
 } from '../lib/task-options';
-import { defaultDateRange, toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
+import { defaultDateRange } from '../../../shared/ui/calendar';
 import ColorPalette from '../../../shared/ui/ColorPalette';
 import DateRangePicker, { type DateRange } from '../../../shared/ui/DateRangePicker';
 import Input from '../../../shared/ui/Input';

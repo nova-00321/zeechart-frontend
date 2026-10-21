@@ -16,7 +16,7 @@ import {
   TriangleRightIcon,
   UnlockIcon,
 } from '../../../shared/icons/icons';
-import { formatDay, formatDuration } from '../lib/task-format';
+import { formatDay, formatDuration } from '../../../shared/utils/date';
 
 // One task as a row, in two places: the task board (`board`: the full row) and the chart's own
 // left table (`chart`: no checkbox, menu or fold arrow, the chart has its own). Most of it edits in

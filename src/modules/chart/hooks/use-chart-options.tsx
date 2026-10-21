@@ -1,7 +1,7 @@
 import type { IOptions } from '@xpyjs/gantt-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Dependency, Task } from '../../../shared/api/types';
-import { toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
 import { TaskRow } from '../../tasks';
 import { EventsLaneLabel } from '../components/EventLayer';
 import { scrollTopOf } from '../interactions/chart-scroll';

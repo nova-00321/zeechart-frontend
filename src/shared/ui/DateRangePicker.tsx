@@ -1,14 +1,14 @@
+import { DAY_MS } from '../utils/date';
 import { Popover } from 'radix-ui';
 import { useId, useState, type ReactNode } from 'react';
 import { DayPicker, type DateRange, type Matcher } from 'react-day-picker';
+import { addMonths, startOfToday } from '../utils/date';
 import {
-  addMonths,
   CALENDAR_CLASSES,
   formatDate,
   limitsToMatchers,
   RANGE_MODIFIER_CLASSES,
   rangeModifiers,
-  startOfToday,
 } from './calendar';
 import CalendarIcon from './CalendarIcon';
 import Field from './Field';
@@ -47,8 +47,6 @@ interface DateRangePickerProps {
   className?: string;
   fieldClassName?: string;
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** "32 days" (inclusive), or what's still missing. */
 function summarize(range: DateRange | undefined) {

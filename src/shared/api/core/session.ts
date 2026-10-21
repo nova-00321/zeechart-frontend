@@ -1,3 +1,4 @@
+import { readStored, removeStored, writeStored } from '../../utils/storage';
 import type { Middleware } from 'openapi-fetch';
 
 // The sign-in token, and putting it on every API request.
@@ -8,12 +9,7 @@ import type { Middleware } from 'openapi-fetch';
 // window, blocked site data): then the sign-in lasts until the page is reloaded.
 
 const STORAGE_KEY = 'zeechart-token';
-let token: string | null = null;
-try {
-  token = localStorage.getItem(STORAGE_KEY);
-} catch {
-  token = null;
-}
+let token: string | null = readStored(STORAGE_KEY);
 
 export const getToken = () => token;
 
@@ -26,14 +22,10 @@ export function setToken(next: string | null) {
   const was = token;
   if (next !== token) session++;
   token = next;
-  try {
-    if (next) localStorage.setItem(STORAGE_KEY, next);
-    // Only this tab's own: another tab may have signed in since (the storage is shared), and its
-    // sign-in is not this tab's to end.
-    else if (localStorage.getItem(STORAGE_KEY) === was) localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Not remembered; it still applies until the page is reloaded.
-  }
+  if (next) writeStored(STORAGE_KEY, next);
+  // Only this tab's own: another tab may have signed in since (the storage is shared), and its
+  // sign-in is not this tab's to end.
+  else if (readStored(STORAGE_KEY) === was) removeStored(STORAGE_KEY);
 }
 
 /** Called when the API answers 401 to a request that carried a token: the session has ended. */

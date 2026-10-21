@@ -1,3 +1,4 @@
+import { DAY_MS } from '../../../shared/utils/date';
 import type { Task } from '../../../shared/api/types';
 import { addDaysIso, leftOfDay } from '../layout/chart-axis';
 
@@ -111,7 +112,7 @@ export function snapDates(
   from: { startDate: string; endDate: string },
   to: { startDate: string; endDate: string },
 ): { startDate: string; endDate: string } | null {
-  const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+  const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY_MS);
   const moved = days(from.startDate, to.startDate) === days(from.endDate, to.endDate);
   const edgeDay = snap.edge === 'start' ? to.startDate : addDaysIso(to.endDate, 1);
   const shift = days(edgeDay, snap.boundary);

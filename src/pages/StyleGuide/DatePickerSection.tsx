@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { defaultDateRange, startOfToday } from '../../shared/ui/calendar';
+import { startOfToday } from '../../shared/utils/date';
+import { defaultDateRange } from '../../shared/ui/calendar';
 import DatePicker from '../../shared/ui/DatePicker';
 import DateRangePicker, { type DateRange } from '../../shared/ui/DateRangePicker';
 import { Section, Specimen } from './Specimen';

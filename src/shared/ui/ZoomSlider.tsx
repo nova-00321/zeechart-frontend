@@ -1,3 +1,4 @@
+import { clamp } from '../utils/number';
 import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import Slider from './Slider';
 
@@ -30,8 +31,6 @@ interface ZoomSliderProps {
 /** A held press steps once at once, then repeats after this pause. */
 const HOLD_DELAY_MS = 400;
 const REPEAT_INTERVAL_MS = 60;
-
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 interface HoldRepeatOptions {
   direction: 1 | -1;

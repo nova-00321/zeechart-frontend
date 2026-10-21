@@ -8,7 +8,7 @@ import Tooltip from '../../../shared/ui/Tooltip';
 import { useAppStore } from '../../../shared/store/app-store';
 import { onProjectChanged } from '../../live-sync';
 import VersionPreview, { type VersionContent } from './VersionPreview';
-import { dayTimeFormat, fullDayTimeFormat } from '../../../shared/ui/date-format';
+import { dayTimeFormat, fullDayTimeFormat } from '../../../shared/utils/date-format';
 
 // The version history of the project on screen (backend #19): whole-project versions, newest
 // first. Versions save themselves as the project changes (at most one every 10 minutes; the 30

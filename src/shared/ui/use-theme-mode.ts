@@ -1,3 +1,4 @@
+import { readStored, removeStored, writeStored } from '../utils/storage';
 import { useEffect, useState } from 'react';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
@@ -9,12 +10,8 @@ const darkQuery = () => window.matchMedia('(prefers-color-scheme: dark)');
 const STORAGE_KEY = 'zeechart-theme';
 
 const stored = (): ThemeChoice => {
-  try {
-    const value = localStorage.getItem(STORAGE_KEY);
-    return value === 'light' || value === 'dark' ? value : 'system';
-  } catch {
-    return 'system';
-  }
+  const value = readStored(STORAGE_KEY);
+  return value === 'light' || value === 'dark' ? value : 'system';
 };
 
 const apply = (choice: ThemeChoice) => {
@@ -49,12 +46,8 @@ export function useThemeMode() {
 
   const setChoice = (next: ThemeChoice) => {
     apply(next);
-    try {
-      if (next === 'system') localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Not remembered; it still applies to this page.
-    }
+    if (next === 'system') removeStored(STORAGE_KEY);
+    else writeStored(STORAGE_KEY, next);
     setChoiceState(next);
   };
 

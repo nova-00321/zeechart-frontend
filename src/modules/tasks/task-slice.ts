@@ -1,3 +1,4 @@
+import { DAY_MS } from '../../shared/utils/date';
 import { ROUTES } from '../../shared/api/routes';
 import type { StateCreator } from 'zustand';
 import { savesDone, savesInFlight, savesStarted } from '../../shared/api/core/client';
@@ -370,7 +371,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     // A group moved by the same number of days at both ends takes its tasks along. The server
     // does that, so the chart's separate entries for those tasks are dropped (applying both would
     // move them twice); the store moves them now so that nothing waits for the answer.
-    const dayOf = (date: string) => Date.parse(date.slice(0, 10)) / 86_400_000;
+    const dayOf = (date: string) => Date.parse(date.slice(0, 10)) / DAY_MS;
     const shifts = new Map<string, number>();
     for (const move of moves) {
       const task = byId.get(move.id)!;
@@ -396,7 +397,7 @@ export const createTaskSlice: StateCreator<TaskSlice & LinksState, [], [], TaskS
     // Group id -> the tasks below it that move with it, with their new dates.
     const along = new Map<string, TaskDates[]>();
     const addDays = (date: string, days: number) =>
-      new Date((dayOf(date) + days) * 86_400_000).toISOString().slice(0, 10);
+      new Date((dayOf(date) + days) * DAY_MS).toISOString().slice(0, 10);
     for (const [groupId, days] of shifts) {
       if (!sent.some((move) => move.id === groupId)) continue;
       const below: TaskDates[] = [];

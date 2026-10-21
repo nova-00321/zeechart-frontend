@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { BellIcon } from '../../../shared/icons/icons';
 import Dropdown from '../../../shared/ui/Dropdown';
 import { useAppStore } from '../../../shared/store/app-store';
-import { invitationsOf, isUnread, readSeen, timeAgo, writeSeen } from '../lib/invitations';
+import { timeAgo } from '../../../shared/utils/time';
+import { invitationsOf, isUnread, readSeen, writeSeen } from '../lib/invitations';
 
 /**
  * The header's bell: the projects you were invited to, newest first, with a badge for the ones not

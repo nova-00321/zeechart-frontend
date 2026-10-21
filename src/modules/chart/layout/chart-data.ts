@@ -1,5 +1,5 @@
 import type { Task } from '../../../shared/api/types';
-import { toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
 import { buildTaskTree, type TaskNode } from '../../tasks';
 
 /** One row of the chart, in the shape @xpyjs/gantt reads (see the `fields` option in ChartBoard). */

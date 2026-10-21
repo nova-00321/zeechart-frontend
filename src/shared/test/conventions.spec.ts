@@ -74,9 +74,9 @@ describe('frontend naming conventions (#74)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('a date format is made in one place, components/ui/date-format.ts (#75)', () => {
+  it('a date format is made in one place, shared/utils/date-format.ts (#75)', () => {
     const wrong = sources()
-      .filter((path) => shown(path) !== 'src/shared/ui/date-format.ts')
+      .filter((path) => shown(path) !== 'src/shared/utils/date-format.ts')
       .filter((path) => /new Intl\.DateTimeFormat\(/.test(textOf(path)))
       .map(shown);
     expect(wrong).toEqual([]);

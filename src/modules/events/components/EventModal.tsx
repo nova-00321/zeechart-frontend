@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { versionOf, withBaseVersions } from '../../../shared/api/core/row-versions';
 import type { ProjectEvent } from '../../../shared/api/types';
-import { toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
 import ColorPalette from '../../../shared/ui/ColorPalette';
 import DatePicker from '../../../shared/ui/DatePicker';
 import Input from '../../../shared/ui/Input';
@@ -9,8 +9,8 @@ import Modal from '../../../shared/ui/Modal';
 import Popover from '../../../shared/ui/Popover';
 import { useAppStore } from '../../../shared/store/app-store';
 import { TASK_COLORS } from '../../../shared/theme/task-colors';
-import { addDaysIso } from '../../../shared/ui/calendar';
-import { parseDay } from '../../tasks';
+import { addDaysIso } from '../../../shared/utils/date';
+import { parseDay } from '../../../shared/utils/date';
 
 /** The color a new event starts with: red, like a warning. */
 const DEFAULT_EVENT_COLOR = TASK_COLORS.find((color) => color.name === 'Red')?.value ?? '#e34948';

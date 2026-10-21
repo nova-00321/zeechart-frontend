@@ -1,3 +1,4 @@
+import { DAY_MS } from '../../../shared/utils/date';
 import type { Dependency, DependencyType, Task } from '../../../shared/api/types';
 
 /** The longest lag or lead of a link, in days (the server allows the same). */
@@ -11,7 +12,7 @@ export const DEPENDENCY_TYPES: { value: DependencyType; label: string }[] = [
   { value: 'SF', label: 'Start to finish' },
 ];
 
-const dayOf = (date: string) => Date.parse(date.slice(0, 10)) / 86_400_000;
+const dayOf = (date: string) => Date.parse(date.slice(0, 10)) / DAY_MS;
 
 /**
  * Whether the dates break the link. With a lag of L days the successor must (FS) start L days

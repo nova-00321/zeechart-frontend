@@ -2,7 +2,6 @@
 // else in this folder is internal; other features import from here, never from the files.
 export { default as AddTaskBoard } from './components/AddTaskBoard';
 export { default as EditTaskModal } from './components/EditTaskModal';
-export { durationDays, formatDay, parseDay } from './lib/task-format';
 export {
   TASK_PRIORITY_OPTIONS,
   TASK_TYPE_OPTIONS,

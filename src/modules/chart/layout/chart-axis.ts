@@ -1,3 +1,4 @@
+import { DAY_MS } from '../../../shared/utils/date';
 // Reading the chart's time axis and scroll position, so HTML laid over the chart (the events) can
 // be put where the chart draws a day. The library has no public API for this, so it reaches into
 // the pieces the instance keeps (the scrollbar and the time axis). Everything is guarded: if the
@@ -31,10 +32,10 @@ const parseIso = (iso: string) => {
 
 /** Whole days from `from` to `to` (negative when `to` is earlier). */
 const daysBetween = (from: string, to: string) =>
-  Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / 86_400_000);
+  Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / DAY_MS);
 
 // A plain date helper, kept with the others in components/ui/calendar.ts.
-export { addDaysIso } from '../../../shared/ui/calendar';
+export { addDaysIso } from '../../../shared/utils/date';
 
 /** How far the chart is scrolled, in pixels. */
 export function scrollOf(instance: unknown): { x: number; y: number } {

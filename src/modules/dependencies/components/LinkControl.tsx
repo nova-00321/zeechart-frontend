@@ -1,3 +1,4 @@
+import { clamp } from '../../../shared/utils/number';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Dependency, UpdateDependencyDto } from '../../../shared/api/types';
@@ -38,7 +39,7 @@ export default function LinkControl({ control, onUpdate, onRemove, onClose }: Li
   const saveLag = () => {
     const days = Math.trunc(Number(lag));
     if (lag.trim() === '' || !Number.isFinite(days)) return setLag(String(link.lagDays));
-    const clamped = Math.max(-MAX_LAG_DAYS, Math.min(MAX_LAG_DAYS, days));
+    const clamped = clamp(days, -MAX_LAG_DAYS, MAX_LAG_DAYS);
     setLag(String(clamped));
     if (clamped !== link.lagDays) onUpdate({ lagDays: clamped });
   };

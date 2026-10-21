@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration } from './task-format';
+import { formatDuration } from './date';
 
 const span = (startDate: string, endDate: string) => formatDuration({ startDate, endDate });
 

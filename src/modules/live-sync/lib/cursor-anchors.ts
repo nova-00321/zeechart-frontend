@@ -1,3 +1,4 @@
+import { clamp01 } from '../../../shared/utils/number';
 // What a pointer is over, so another screen shows it over the same thing: the same day and task of
 // the chart, the same task in the task board, the same card. Screens differ in size, zoom, scroll
 // and folded groups, so a place on the layout (the fallback: fractions of the board area) can be
@@ -31,8 +32,6 @@ export function registerChartAnchors(anchors: ChartAnchors): () => void {
     if (chart === anchors) chart = null;
   };
 }
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /** What the pointer at (clientX, clientY), over `target`, is over; undefined: nothing known. */
 export function anchorAt(

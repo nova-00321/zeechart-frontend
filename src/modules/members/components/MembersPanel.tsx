@@ -6,7 +6,7 @@ import Tooltip from '../../../shared/ui/Tooltip';
 import { useAppStore } from '../../../shared/store/app-store';
 import { expiresOn } from '../lib/invite-link';
 import InviteModal from './InviteModal';
-import { shortDayFormat } from '../../../shared/ui/date-format';
+import { shortDayFormat } from '../../../shared/utils/date-format';
 
 // Who is in the project on screen, beside the toolbar's "Here" chips: everyone invited, whether
 // they have it open now, and their roles. An owner gets a switch for each one's role (Editor: may

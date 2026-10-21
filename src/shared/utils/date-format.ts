@@ -2,7 +2,7 @@
 // every screen and a new one picks from these instead of making its own. All are in the reader's
 // own language and order (`undefined`: the browser's locale); the examples are in English.
 //
-// A day stored as "YYYY-MM-DD" is turned into a local date first (tasks/task-format.ts parseDay),
+// A day stored as "YYYY-MM-DD" is turned into a local date first (utils/date.ts parseDay),
 // or shown in UTC (the UTC ones below), so it never moves by a day in another time zone.
 
 /** "Oct 7, 2026": a day in full (a task's dates, when a project was made). */

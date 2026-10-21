@@ -1,6 +1,7 @@
+import { DAY_MS } from '../../../shared/utils/date';
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import DateRangePicker, { type DateRange } from '../../../shared/ui/DateRangePicker';
-import { toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
 import Tooltip from '../../../shared/ui/Tooltip';
 import ZoomSlider from '../../../shared/ui/ZoomSlider';
 import { projectArchived, useAppStore } from '../../../shared/store/app-store';
@@ -24,8 +25,6 @@ import { RevisionPanel, UndoRedo } from '../../revisions';
 // the store (see chart-view-slice.ts), and so do the switches: Snap, Events, Lock (nothing in the
 // chart can be changed) and Half (rows half as tall). Share, on the left, turns this tab's live
 // updates on and off (live-sync/live-sync.ts).
-
-const DAY_MS = 86_400_000;
 
 /** "7 months (212 days)" for the span between two dates. */
 function describeSpan(range: DateRange | undefined) {

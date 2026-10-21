@@ -1,5 +1,5 @@
 import { toast } from '../../../shared/store/toast-store';
-import { shortDayFormat } from '../../../shared/ui/date-format';
+import { shortDayFormat } from '../../../shared/utils/date-format';
 
 // An invitation's secret link (backend: invite links, #20): whoever opens it can join the project
 // with the invitation's role, once, until it expires. The app's page for it is /invite/<token>.

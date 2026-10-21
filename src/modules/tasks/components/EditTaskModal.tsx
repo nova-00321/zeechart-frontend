@@ -1,8 +1,9 @@
+import { DAY_MS } from '../../../shared/utils/date';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { versionOf, withBaseVersions } from '../../../shared/api/core/row-versions';
 import type { TaskPriority, TaskType } from '../lib/task-options';
 import type { Dependency, DependencyType, Task } from '../../../shared/api/types';
-import { addDaysIso, toIsoDate } from '../../../shared/ui/calendar';
+import { addDaysIso, toIsoDate } from '../../../shared/utils/date';
 import ColorPalette from '../../../shared/ui/ColorPalette';
 import DatePicker from '../../../shared/ui/DatePicker';
 import Input from '../../../shared/ui/Input';
@@ -13,7 +14,7 @@ import { canEditProject, useAppStore } from '../../../shared/store/app-store';
 import { TASK_COLORS } from '../../../shared/theme/task-colors';
 import { CloseIcon, MinusIcon, PlusIcon } from '../../../shared/icons/icons';
 import { DeleteTasksDialog } from './TaskDialogs';
-import { parseDay } from '../lib/task-format';
+import { parseDay } from '../../../shared/utils/date';
 
 // Edits one task: name, color, dates, priority, type, progress, parent group, the tasks it follows
 // (its dependencies) and notes. The form is mounted only while the dialog is open, so it starts from
@@ -193,7 +194,7 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   // A group with tasks spans them: it can be moved (a new start), but its length stays.
   const fitted = type === 'group' && hasChildren;
   const span = Math.round(
-    (parseDay(opened.endDate).getTime() - parseDay(opened.startDate).getTime()) / 86_400_000,
+    (parseDay(opened.endDate).getTime() - parseDay(opened.startDate).getTime()) / DAY_MS,
   );
   const endIso = isMilestone
     ? startIso

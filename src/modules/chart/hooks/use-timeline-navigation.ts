@@ -1,6 +1,6 @@
 import type { XGanttReactRef } from '@xpyjs/gantt-react';
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
-import { toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
 import { useAppStore } from '../../../shared/store/app-store';
 import type { DateSpan } from '../chart-view-slice';
 import {

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { utcMonthFormat, utcShortDayFormat } from '../../../shared/ui/date-format';
+import { DAY_MS } from '../../../shared/utils/date';
+import { utcMonthFormat, utcShortDayFormat } from '../../../shared/utils/date-format';
 
 // A version as it was: its tasks (in their groups and order) and events on a small timeline. Read
 // only, and drawn from the version's own contents: the live chart and the store are not touched,
@@ -30,7 +31,6 @@ export interface VersionContent {
   links: unknown[];
 }
 
-const DAY = 86_400_000;
 const toDay = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
 /** The tasks in the order of the list: each level by its order, groups followed by what they hold. */
@@ -60,8 +60,8 @@ export default function VersionPreview({ content }: { content: VersionContent })
       toDay(item.endDate),
     ]);
     if (days.length === 0) return null;
-    const start = Math.min(...days) - DAY;
-    const end = Math.max(...days) + 2 * DAY;
+    const start = Math.min(...days) - DAY_MS;
+    const end = Math.max(...days) + 2 * DAY_MS;
     return { start, span: end - start };
   }, [content]);
 
@@ -70,7 +70,7 @@ export default function VersionPreview({ content }: { content: VersionContent })
   }
   const at = (iso: string) => ((toDay(iso) - range.start) / range.span) * 100;
   const width = (start: string, end: string) =>
-    Math.max(((toDay(end) - toDay(start) + DAY) / range.span) * 100, 0.6);
+    Math.max(((toDay(end) - toDay(start) + DAY_MS) / range.span) * 100, 0.6);
   // A tick at the first of each month in the range.
   const months: { left: number; label: string }[] = [];
   const first = new Date(range.start);
@@ -94,10 +94,10 @@ export default function VersionPreview({ content }: { content: VersionContent })
         <div className="relative h-7 border-b border-line bg-field">
           {/* Its first and last day, whatever the months. */}
           <span className="absolute top-1.5 left-1 text-caption text-ink-muted">
-            {utcShortDayFormat.format(range.start + DAY)}
+            {utcShortDayFormat.format(range.start + DAY_MS)}
           </span>
           <span className="absolute top-1.5 right-1 text-caption text-ink-muted">
-            {utcShortDayFormat.format(range.start + range.span - 2 * DAY)}
+            {utcShortDayFormat.format(range.start + range.span - 2 * DAY_MS)}
           </span>
           {months
             .filter((month) => month.left > 12 && month.left < 88)

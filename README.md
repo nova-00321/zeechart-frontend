@@ -51,6 +51,9 @@ CI runs lint, typecheck, tests, build and the bundle check on every pull request
   - `store/`: the app store, the toast store and the message store (every message the app tells).
   - `ui/`: building blocks (inputs, selects, date pickers, dialogs, the theme switch...), `icons/`.
   - `theme/`: design tokens, and the light and dark themes.
+  - `utils/`: plain helpers any module may use: days and date formats (`date.ts`, `date-format.ts`,
+    with the one `DAY_MS`), `localStorage` that never throws (`storage.ts`), `timeAgo` (`time.ts`),
+    `clamp` (`number.ts`).
   - `test/`: test setup and helpers, and the naming-rule checks (`conventions.spec.ts`).
 
 Naming: components `PascalCase.tsx` (one component: default export), hooks `use-kebab-case.ts`,

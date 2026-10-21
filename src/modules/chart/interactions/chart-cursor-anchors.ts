@@ -1,3 +1,4 @@
+import { clamp01 } from '../../../shared/utils/number';
 import type { ChartAnchors, CursorAnchor, Placed } from '../../live-sync';
 import { addDaysIso, dayAtLeft, leftOfDay, scrollOf } from '../layout/chart-axis';
 
@@ -22,7 +23,6 @@ const rowsOf = (instance: unknown) =>
   (instance as Internals | null | undefined)?.context?.store?.getDataManager?.();
 
 const FILLER = '__filler-';
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const inside = (box: DOMRect, x: number, y: number) =>
   x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 

@@ -13,7 +13,7 @@ import {
   ReopenIcon,
   TrashIcon,
 } from '../../../shared/icons/icons';
-import { dayFormat } from '../../../shared/ui/date-format';
+import { dayFormat } from '../../../shared/utils/date-format';
 
 // The project bar above the board: pick the project to show, make a new one, and for the selected
 // one rename, archive or reopen, and delete it. Only an owner may do the last three (the server

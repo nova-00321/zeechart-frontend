@@ -1,6 +1,7 @@
+import { DAY_MS } from '../../../shared/utils/date';
 import type { IOptions } from '@xpyjs/gantt-react';
 import type { ProjectEvent, Task } from '../../../shared/api/types';
-import { toIsoDate } from '../../../shared/ui/calendar';
+import { toIsoDate } from '../../../shared/utils/date';
 import { DEFAULT_ZOOM, type DateSpan } from '../chart-view-slice';
 import { chartRange } from './chart-data';
 
@@ -120,7 +121,7 @@ export function addDaysIso(iso: string, days: number): string {
 
 /** Whole days from `from` to `to` (negative when `to` is earlier). */
 export function daysBetween(from: string, to: string): number {
-  return Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / 86_400_000);
+  return Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / DAY_MS);
 }
 
 /** `range`, made longer if needed so that `day` is in it (with room around it). */
