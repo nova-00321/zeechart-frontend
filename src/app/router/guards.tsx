@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { returnPath, signedOutByChoice } from '../../features/auth';
-import { useAppStore } from '../../store/app-store';
+import { returnPath, signedOutByChoice } from '../../modules/auth';
+import { useAppStore } from '../../shared/store/app-store';
 
 // Which pages need a sign-in (#50). While a stored sign-in is being checked, nothing is decided.
 

@@ -1,0 +1,273 @@
+/*
+ * Form controls: text inputs, selects, textareas, switches, sliders.
+ *
+ *   <input class="input" />                  default
+ *   <input class="input input-sm" />         small
+ *   <input class="input" aria-invalid="true" /> error state
+ *   <div class="field"><label class="field-label">…</label> <input class="input"> <p class="field-hint">…</p></div>
+ *
+ * React wrappers: src/shared/ui/Input.tsx, Toggle.tsx, DatePicker.tsx, Slider.tsx.
+ */
+
+@utility input {
+  width: 100%;
+  height: var(--input-h, --theme(--spacing-control));
+  padding-inline: var(--input-px, 0.625rem);
+  border: 1px solid --theme(--color-line-strong);
+  background-color: --theme(--color-field);
+  color: --theme(--color-ink);
+  font-size: var(--input-font-size, --theme(--text-body));
+  line-height: --theme(--text-body--line-height);
+  outline: none;
+  border-radius: var(--input-radius-override, var(--input-radius, 0.5rem));
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+
+  &::placeholder {
+    color: --theme(--color-ink-muted);
+    opacity: 1;
+  }
+
+  &:hover:where(:not(:disabled, :focus, [aria-invalid='true'])) {
+    border-color: --theme(--color-ink-faint);
+  }
+
+  &:focus {
+    border-color: --theme(--color-focus);
+    box-shadow: 0 0 0 3px --theme(--color-accent-soft);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: --theme(--color-danger-line);
+  }
+
+  &[aria-invalid='true']:focus {
+    box-shadow: 0 0 0 3px --theme(--color-danger-soft);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* <textarea class="input">: grows with content rows, resizable vertically. */
+  &:is(textarea) {
+    height: auto;
+    min-height: 5rem;
+    padding-block: 0.5rem;
+    resize: vertical;
+  }
+}
+
+@utility input-sm {
+  --input-h: --theme(--spacing-control-sm);
+  --input-px: 0.5rem;
+  --input-radius: 0.375rem;
+  --input-font-size: --theme(--text-caption);
+}
+
+@utility input-lg {
+  --input-h: --theme(--spacing-control-lg);
+  --input-px: 0.75rem;
+}
+
+/* Fully rounded (e.g. the date-range pill). Override variable, so it works
+   together with input-sm / input-lg in any order. */
+@utility input-pill {
+  --input-radius-override: 9999px;
+  --input-px: 0.875rem;
+}
+
+/* ---- Field layout (label + control + hint/error) ------------------------- */
+
+@utility field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+@utility field-hint {
+  font-size: --theme(--text-caption);
+  line-height: --theme(--text-caption--line-height);
+  color: --theme(--color-ink-muted);
+}
+
+/* Error message: icon + text, never color alone. */
+@utility field-error {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: --theme(--text-caption);
+  line-height: --theme(--text-caption--line-height);
+  color: --theme(--color-danger);
+
+  & svg {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+  }
+}
+
+/* ---- Switch (Radix Switch: button[role=switch] + thumb) ------------------ */
+
+@utility switch {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 2rem;
+  height: 1.125rem;
+  padding: 1px;
+  border: 1px solid --theme(--color-line-strong);
+  border-radius: 9999px;
+  background-color: --theme(--color-field);
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+
+  &[data-state='checked'] {
+    border-color: --theme(--color-accent);
+    background-color: --theme(--color-accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid --theme(--color-focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility switch-thumb {
+  display: block;
+  /* track height - 2px border - 2px padding */
+  width: calc(1.125rem - 4px);
+  height: calc(1.125rem - 4px);
+  border-radius: 9999px;
+  background-color: --theme(--color-ink-muted);
+  transition:
+    transform 150ms,
+    background-color 150ms;
+
+  &[data-state='checked'] {
+    /* track width - track height */
+    transform: translateX(0.875rem);
+    background-color: --theme(--color-on-accent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* ---- Color swatch (Radix RadioGroup item inside ColorPalette) ------------- */
+
+@utility swatch {
+  display: block;
+  width: var(--swatch-size, 1.5rem);
+  height: var(--swatch-size, 1.5rem);
+  border-radius: 9999px;
+  /* Faint inner edge so light colors don't dissolve into the card. */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  cursor: pointer;
+  transition: transform 150ms;
+
+  &:hover:where(:not(:disabled)) {
+    transform: scale(1.12);
+  }
+
+  /* The chosen color: a ring with a gap, so it is a shape and not just a color change. */
+  &[data-state='checked'] {
+    outline: 2px solid --theme(--color-ink);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid --theme(--color-focus);
+    outline-offset: 3px;
+  }
+
+  &[data-state='checked']:focus-visible {
+    outline-width: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* ---- Slider (Radix Slider: root > track > range, + thumb) ---------------- */
+
+@utility slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 1.25rem;
+  touch-action: none;
+  user-select: none;
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility slider-track {
+  position: relative;
+  flex-grow: 1;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background-color: --theme(--color-line-strong);
+}
+
+/* The filled part, from min to the thumb. */
+@utility slider-range {
+  position: absolute;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: --theme(--color-accent);
+}
+
+@utility slider-thumb {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid --theme(--color-accent);
+  border-radius: 9999px;
+  background-color: --theme(--color-card);
+  box-shadow: --theme(--shadow-control);
+  cursor: grab;
+  transition: box-shadow 150ms;
+
+  &:hover {
+    box-shadow: 0 0 0 4px --theme(--color-accent-soft);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid --theme(--color-focus);
+    outline-offset: 2px;
+  }
+
+  &[data-disabled] {
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

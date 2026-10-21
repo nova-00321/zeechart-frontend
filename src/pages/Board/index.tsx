@@ -1,14 +1,14 @@
 import { useEffect } from 'react';
-import { LiveCursors, startLiveSync } from '../../features/live-sync';
-import { AddTaskBoard, TaskBoard } from '../../features/tasks';
-import { ChartBoard } from '../../features/chart';
-import { ProjectBoardSection, useProjectRoute } from '../../features/projects';
+import { LiveCursors, startLiveSync } from '../../modules/live-sync';
+import { AddTaskBoard, TaskBoard } from '../../modules/tasks';
+import { ChartBoard } from '../../modules/chart';
+import { ProjectBoardSection, useProjectRoute } from '../../modules/projects';
 
-import { ThemeSwitch } from '../../features/theme';
+import ThemeSwitch from '../../shared/ui/ThemeSwitch';
 
-import { UserMenu } from '../../features/auth';
-import { NotificationMenu } from '../../features/members';
-import { ConflictDialog } from '../../features/revisions';
+import { UserMenu } from '../../modules/auth';
+import { NotificationMenu } from '../../modules/members';
+import { ConflictDialog } from '../../modules/revisions';
 
 const Board = () => {
   // Others' changes to the open project show up here without a reload (see live-sync).

@@ -1,9 +1,9 @@
 import { createElement, lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter } from 'react-router';
-import { SignIn, SignUp } from '../../features/auth';
-import { InviteLinkPage } from '../../features/members';
+import { SignIn, SignUp } from '../../modules/auth';
+import { InviteLinkPage } from '../../modules/members';
 import NotFound from '../../pages/NotFound';
-import { useAppStore } from '../../store/app-store';
+import { useAppStore } from '../../shared/store/app-store';
 import { GuestOnly, HomeRedirect, RequireAuth } from './guards';
 import { PageLoadFailed, PageLoading } from './page-messages';
 
@@ -27,7 +27,7 @@ export const router = createBrowserRouter([
   { path: '/', element: createElement(HomeRedirect) },
   { path: '/signin', element: createElement(GuestOnly, null, createElement(SignIn)) },
   { path: '/signup', element: createElement(GuestOnly, null, createElement(SignUp)) },
-  // /board, or /board/<project id> with that project selected (see features/projects/use-project-route.ts).
+  // /board, or /board/<project id> with that project selected (see projects/use-project-route.ts).
   // It needs a sign-in (see guards.tsx); a link to a project comes back there after signing in.
   {
     path: '/board/:projectId?',
@@ -37,12 +37,12 @@ export const router = createBrowserRouter([
   // An invitation's secret link: open to anyone (it says what it is for, then asks to sign in).
   { path: '/invite/:token', element: createElement(InviteLinkPage) },
   // #76: the design-token sample page is for development only. In a build `import.meta.env.DEV` is
-  // false, so this route and its code are left out entirely (/token-sample is "not found" there).
+  // false, so this route and its code are left out entirely (/style-guide is "not found" there).
   ...(import.meta.env.DEV
     ? [
         {
-          path: '/token-sample',
-          element: later(lazy(() => import('../../pages/dev/TokenSample'))),
+          path: '/style-guide',
+          element: later(lazy(() => import('../../pages/StyleGuide'))),
           errorElement: createElement(PageLoadFailed),
         },
       ]

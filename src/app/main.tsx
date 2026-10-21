@@ -5,11 +5,11 @@ import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/ibm-plex-sans/700.css';
-import '../theme/index.css';
+import '../shared/theme/index.css';
 import App from './App.tsx';
 import { reloadOnStaleChunks } from './stale-chunks';
-import { applyStoredTheme } from '../features/theme';
-import { useAppStore } from '../store/app-store';
+import { applyStoredTheme } from '../shared/ui/use-theme-mode';
+import { useAppStore } from '../shared/store/app-store';
 
 // The remembered Light / Dark choice, before anything is drawn (no flash of the other theme).
 applyStoredTheme();

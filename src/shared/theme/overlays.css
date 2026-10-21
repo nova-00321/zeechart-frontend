@@ -1,0 +1,367 @@
+/*
+ * Floating layers: menus (Dropdown, Context menu; Select later), dialogs and
+ * tooltips. z-index bands: dialogs 300 · popovers 3000 · menus 3500 · tooltips 4000 · toasts 5000
+ * (popovers and menus sit above dialogs, so a date picker, a Select or a Dropdown works inside a
+ * Modal; a menu opened from a popover still shows above it).
+ * Styled through the data-* attributes Radix sets, so keyboard and mouse
+ * highlighting look identical:
+ *   data-highlighted  item under the pointer or keyboard focus
+ *   data-disabled     disabled item
+ *   data-state        open / closed, checked / unchecked
+ */
+
+@keyframes zc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Menu panel (Select, Dropdown, context menus). Above dialogs and popovers: see the bands above. */
+@utility surface-menu {
+  z-index: 3500;
+  min-width: 10rem;
+  max-height: var(
+    --radix-dropdown-menu-content-available-height,
+    var(
+      --radix-context-menu-content-available-height,
+      var(--radix-select-content-available-height, 24rem)
+    )
+  );
+  overflow-y: auto;
+  padding: 0.25rem;
+  border: 1px solid --theme(--color-line);
+  border-radius: 0.6rem;
+  background-color: --theme(--color-elevated);
+  box-shadow: --theme(--shadow-menu);
+  color: --theme(--color-ink-body);
+
+  &[data-state='open'] {
+    animation: zc-fade-in 120ms ease-out;
+  }
+}
+
+@utility menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.45rem;
+  font-size: --theme(--text-body);
+  line-height: --theme(--text-body--line-height);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+
+  & svg {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+  }
+
+  &[data-highlighted] {
+    background-color: --theme(--color-hover);
+    color: --theme(--color-ink);
+  }
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/* Destructive action (Delete...). */
+@utility menu-item-danger {
+  color: --theme(--color-danger);
+
+  &[data-highlighted] {
+    background-color: --theme(--color-danger-soft);
+    color: --theme(--color-danger);
+  }
+}
+
+/* Right-aligned keyboard shortcut hint inside an item. */
+@utility menu-shortcut {
+  margin-left: auto;
+  padding-left: 1rem;
+  font-size: --theme(--text-caption);
+  color: --theme(--color-ink-muted);
+}
+
+@utility menu-separator {
+  height: 1px;
+  margin: 0.25rem 0.25rem;
+  background-color: --theme(--color-line);
+}
+
+/* Group heading, same look as field-label. */
+@utility menu-label {
+  padding: 0.375rem 0.625rem 0.25rem;
+  font-size: --theme(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: --theme(--color-ink-muted);
+}
+
+/* ===========================================================================
+ * Dialog (Modal)
+ * The overlay is also the centering/scroll container, so the panel can
+ * animate with `transform` without fighting a centering transform.
+ * ======================================================================== */
+
+@keyframes zc-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Backdrop. Dark color comes from the --color-overlay token. */
+@utility dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 1rem;
+  background-color: --theme(--color-overlay);
+
+  &[data-state='open'] {
+    animation: zc-fade-in 150ms ease-out;
+  }
+}
+
+@utility surface-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 28rem;
+  padding: 1.25rem;
+  border: 1px solid --theme(--color-line);
+  border-radius: 0.9rem;
+  background-color: --theme(--color-card);
+  box-shadow: --theme(--shadow-dialog);
+  color: --theme(--color-ink-body);
+  outline: none;
+
+  &[data-size='sm'] {
+    max-width: 22rem;
+  }
+  &[data-size='lg'] {
+    max-width: 40rem;
+  }
+
+  &[data-state='open'] {
+    animation: zc-dialog-in 160ms ease-out;
+  }
+}
+
+@utility dialog-title {
+  font-size: --theme(--text-lead);
+  line-height: --theme(--text-lead--line-height);
+  font-weight: 600;
+  color: --theme(--color-ink);
+}
+
+@utility dialog-description {
+  font-size: --theme(--text-body);
+  line-height: --theme(--text-body--line-height);
+  color: --theme(--color-ink-muted);
+}
+
+/* Action row at the bottom of a dialog. */
+@utility dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* ===========================================================================
+ * Tooltip
+ * Inverted surface (ink on page) so it reads in both modes.
+ * ======================================================================== */
+
+@utility surface-tooltip {
+  z-index: 4000;
+  max-width: 16rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.45rem;
+  background-color: --theme(--color-ink);
+  box-shadow: --theme(--shadow-tooltip);
+  color: --theme(--color-page);
+  font-size: --theme(--text-caption);
+  line-height: --theme(--text-caption--line-height);
+  pointer-events: none;
+
+  &[data-state='delayed-open'],
+  &[data-state='instant-open'] {
+    animation: zc-fade-in 100ms ease-out;
+  }
+}
+
+@utility tooltip-arrow {
+  fill: --theme(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-overlay,
+  .surface-dialog,
+  .surface-tooltip {
+    animation: none !important;
+  }
+}
+
+/* Popup panel for pickers (date now; color later). z-index 3000 = the
+   reference's band for date/color pickers. */
+@utility surface-popover {
+  z-index: 3000;
+  padding: 0.75rem;
+  border: 1px solid --theme(--color-line);
+  border-radius: 1rem;
+  background-color: --theme(--color-elevated);
+  box-shadow: --theme(--shadow-popover);
+  color: --theme(--color-ink-body);
+
+  &[data-state='open'] {
+    animation: zc-fade-in 120ms ease-out;
+  }
+}
+
+/* ===========================================================================
+ * Toast
+ * Feedback colors come from the success / danger / info-neutral tokens, the same
+ * pairing as the inline feedback messages (text, soft fill, line).
+ * z-index 5000 keeps toasts above menus, dialogs, tooltips and popovers.
+ * ======================================================================== */
+
+@keyframes zc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes zc-toast-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+@keyframes zc-toast-swipe-out {
+  from {
+    transform: translateX(var(--radix-toast-swipe-end-x));
+  }
+  to {
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+
+/* Fixed stack in the bottom-right corner. */
+@utility toast-viewport {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 5000;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+}
+
+@utility surface-toast {
+  --toast-c: --theme(--color-ink-body);
+  --toast-soft: --theme(--color-card);
+  --toast-line: --theme(--color-line-strong);
+
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--toast-line);
+  border-radius: 0.75rem;
+  background-color: var(--toast-soft);
+  box-shadow: --theme(--shadow-toast);
+  color: var(--toast-c);
+
+  &[data-variant='success'] {
+    --toast-c: --theme(--color-success);
+    --toast-soft: --theme(--color-success-soft);
+    --toast-line: --theme(--color-success-line);
+  }
+
+  &[data-variant='warning'] {
+    --toast-c: --theme(--color-warning);
+    --toast-soft: --theme(--color-warning-soft);
+    --toast-line: --theme(--color-warning-line);
+  }
+
+  &[data-variant='error'] {
+    --toast-c: --theme(--color-danger);
+    --toast-soft: --theme(--color-danger-soft);
+    --toast-line: --theme(--color-danger-line);
+  }
+
+  &[data-state='open'] {
+    animation: zc-toast-in 200ms ease-out;
+  }
+
+  &[data-state='closed'] {
+    animation: zc-toast-out 200ms ease-in forwards;
+  }
+
+  &[data-swipe='move'] {
+    transform: translateX(var(--radix-toast-swipe-move-x));
+  }
+
+  &[data-swipe='cancel'] {
+    transform: none;
+    transition: transform 200ms ease-out;
+  }
+
+  &[data-swipe='end'] {
+    animation: zc-toast-swipe-out 120ms ease-out forwards;
+  }
+}
+
+@utility toast-title {
+  font-size: --theme(--text-body);
+  line-height: --theme(--text-body--line-height);
+  font-weight: 600;
+}
+
+@utility toast-description {
+  font-size: --theme(--text-caption);
+  line-height: --theme(--text-caption--line-height);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-toast {
+    animation: none !important;
+    transition: none !important;
+  }
+}
