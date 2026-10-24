@@ -15,9 +15,9 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.spec.ts', 'src/**/*.spec.tsx'],
-    setupFiles: ['src/test/setup.ts'],
+    setupFiles: ['src/shared/test/setup.ts'],
     // The API's address, as the app reads it (import.meta.env): tests never reach it, they answer
-    // its requests themselves (see src/test/helpers.ts).
+    // its requests themselves (see src/shared/test/helpers.ts).
     env: { VITE_API_BASE_URL: 'http://api.test' },
   },
 });

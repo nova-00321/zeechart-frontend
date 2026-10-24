@@ -15,7 +15,7 @@ const NOT_ON_SIGN_IN = [
   [/node_modules[\\/]react-day-picker[\\/]/, 'the date picker'],
   [/src[\\/]pages[\\/](Board|dev)[\\/]/, 'the board page or the dev page'],
   // Its slice (zoom, range, switches) is the store's, which every page has: only its code counts.
-  [/src[\\/]features[\\/]chart[\\/](?!.*-slice\.ts$)/, 'the chart feature'],
+  [/src[\\/]modules[\\/]chart[\\/](?!.*-slice\.ts$)/, 'the chart module'],
 ];
 
 execSync(`npx vite build --outDir ${OUT} --emptyOutDir --logLevel warn`, {

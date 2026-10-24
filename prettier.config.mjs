@@ -7,5 +7,5 @@ export default {
   endOfLine: 'lf',
   plugins: ['prettier-plugin-tailwindcss'],
   // Tailwind v4: tells the class sorter where the theme (custom tokens) lives.
-  tailwindStylesheet: './src/theme/index.css',
+  tailwindStylesheet: './src/shared/theme/index.css',
 };

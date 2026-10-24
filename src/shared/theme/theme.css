@@ -1,0 +1,403 @@
+/* `dark:` variant, matching the same rules as the tokens below. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme='light'], [data-theme='light'] *)) {
+      @slot;
+    }
+  }
+}
+
+/* ===========================================================================
+ * Typography + spacing (mode-invariant)
+ * `static`: always output these as CSS variables, even when no class uses them
+ * yet, so JS (charts, the style guide page) can read them.
+ * ======================================================================== */
+@theme static {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+
+  /*
+   * Type scale. Compact app UI: most text is 0.65-0.85rem.
+   * Usage: `text-title`, `text-control`, `text-caption`...
+   * Each step carries its own line-height / weight / tracking defaults.
+   */
+  --text-display: clamp(2rem, 4vw, 4.5rem); /* hero / landing title */
+  --text-display--line-height: 1.1;
+  --text-display--font-weight: 700;
+  --text-display--letter-spacing: -0.03em;
+
+  --text-title: 1.25rem; /* app header title */
+  --text-title--line-height: 1.3;
+  --text-title--font-weight: 700;
+  --text-title--letter-spacing: -0.03em;
+
+  --text-lead: 0.95rem; /* toasts, emphasized messages */
+  --text-lead--line-height: 1.3;
+  --text-lead--font-weight: 600;
+
+  --text-body: 0.85rem; /* inputs, menu items, default UI text */
+  --text-body--line-height: 1.45;
+
+  --text-control: 0.8rem; /* buttons, select triggers */
+  --text-control--line-height: 1.25;
+  --text-control--font-weight: 500;
+
+  --text-small: 0.75rem; /* date cells, secondary values */
+  --text-small--line-height: 1.35;
+
+  --text-caption: 0.72rem; /* list rows, footer, tooltips */
+  --text-caption--line-height: 1.3;
+
+  --text-label: 0.7rem; /* field labels (see `field-label`) */
+  --text-label--line-height: 1.3;
+  --text-label--font-weight: 500;
+  --text-label--letter-spacing: 0.05em;
+
+  --text-micro: 0.65rem; /* durations, compact options */
+  --text-micro--line-height: 1.3;
+  --text-micro--font-weight: 600;
+
+  --text-badge: 0.55rem; /* priority chips, tiny badges */
+  --text-badge--line-height: 1.2;
+  --text-badge--font-weight: 600;
+  --text-badge--letter-spacing: 0.05em;
+
+  /*
+   * Spacing: Tailwind's default 0.25rem grid (p-1 = 0.25rem, p-2.5 = 0.625rem...)
+   * stays the base scale. The reference's ad-hoc steps round onto it:
+   *   0.15/0.25 -> 1 · 0.3/0.35/0.4 -> 1.5 · 0.45/0.5 -> 2 · 0.6/0.65 -> 2.5
+   *   0.75 -> 3 · 0.85/0.95/1 -> 4 · 1.25 -> 5 · 1.5 -> 6
+   * Only role sizes that must match exactly get named tokens:
+   */
+
+  /* Control heights: `h-control`, `size-control-sm`... */
+  --spacing-row: 1.6rem; /* list row min-height */
+  --spacing-control-sm: 1.75rem; /* square icon toggles */
+  --spacing-control: 2.25rem; /* inputs, selects, swatches, buttons */
+  --spacing-control-lg: 2.5rem; /* primary "Add" action */
+
+  /* Layout: `px-gutter`, `px-card-x py-card-y` */
+  --spacing-gutter: 1.5rem; /* top panel / footer side padding */
+  --spacing-card-x: clamp(0.75rem, 2vw, 1.25rem);
+  --spacing-card-y: clamp(0.65rem, 1.5vw, 1rem);
+
+  /* Chart: sequential (magnitude) ramp, light -> dark = low -> high. */
+  --color-seq-100: #cde2fb;
+  --color-seq-200: #9ec5f4;
+  --color-seq-300: #6da7ec;
+  --color-seq-400: #3987e5;
+  --color-seq-500: #256abf;
+  --color-seq-600: #184f95;
+  --color-seq-700: #0d366b;
+
+  /*
+   * Elevation for floating layers (same in both modes; the reference keeps
+   * these dark on purpose). Usage: `shadow-menu`, `shadow-dialog`...
+   * Card and accent-button shadows are mode-dependent; see `@theme inline`.
+   */
+  --shadow-control: 0 1px 6px rgb(0 0 0 / 0.25); /* floating icon button */
+  --shadow-tooltip: 0 2px 8px rgb(0 0 0 / 0.15);
+  --shadow-dropdown: 0 8px 24px rgb(0 0 0 / 0.2);
+  --shadow-menu: 0 10px 28px rgb(0 0 0 / 0.18); /* select menus, context menu */
+  --shadow-popover: 0 8px 30px rgb(0 0 0 / 0.25); /* date / color pickers */
+  --shadow-toast: 0 14px 44px rgb(0 0 0 / 0.35);
+  --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --shadow-panel: 0 24px 60px rgb(2 6 23 / 0.22), 0 4px 12px rgb(2 6 23 / 0.1);
+}
+
+/* ===========================================================================
+ * Color (mode-dependent)
+ * ======================================================================== */
+@theme inline {
+  /* Surfaces */
+  --color-page: var(--zc-page); /* page background */
+  --color-card: var(--zc-card); /* cards, panels, dialogs, menus */
+  --color-elevated: var(--zc-elevated); /* dropdowns, newer dialogs */
+  --color-field: var(--zc-field); /* inputs, secondary buttons, switch track */
+  --color-hover: var(--zc-hover); /* hover wash (accent-tinted) */
+  --color-overlay: var(--zc-overlay); /* modal backdrop */
+
+  /* Text ("ink") */
+  --color-ink: var(--zc-ink); /* headings, titles, select values */
+  --color-ink-body: var(--zc-ink-body); /* default body text */
+  --color-ink-muted: var(--zc-ink-muted); /* labels, secondary text, placeholders */
+  --color-ink-faint: var(--zc-ink-faint); /* icons at rest, chip text */
+
+  /* Borders */
+  --color-line: var(--zc-line); /* cards, dividers */
+  --color-line-strong: var(--zc-line-strong); /* inputs */
+  --color-focus: var(--zc-accent); /* focus border / ring */
+
+  /* Accent (brand) */
+  --color-accent: var(--zc-accent);
+  --color-accent-strong: var(--zc-accent-strong); /* hover/pressed, emphasis */
+  --color-accent-soft: var(--zc-accent-soft); /* tinted backgrounds */
+  --color-on-accent: var(--zc-on-accent); /* text on accent fills */
+
+  /* Feedback: <name> = text/icon, <name>-soft = background, <name>-line = border.
+     Always pair with an icon + label, never color alone. */
+  --color-success: var(--zc-success);
+  --color-success-soft: var(--zc-success-soft);
+  --color-success-line: var(--zc-success-line);
+  --color-warning: var(--zc-warning);
+  --color-warning-soft: var(--zc-warning-soft);
+  --color-warning-line: var(--zc-warning-line);
+  --color-danger: var(--zc-danger);
+  --color-danger-soft: var(--zc-danger-soft);
+  --color-danger-line: var(--zc-danger-line);
+
+  /* Chart chrome */
+  --color-chart-bg: var(--zc-chart-bg);
+  --color-grid: var(--zc-grid);
+  --color-band: var(--zc-band); /* alternating period bands */
+  --color-axis: var(--zc-axis); /* axis lines */
+  --color-axis-label: var(--zc-axis-label); /* x-axis tick text */
+  --color-axis-title: var(--zc-axis-title); /* y-axis / row labels */
+
+  /* Chart categorical series. Assign in this fixed order, never cycle:
+     a 9th series folds into "Other". The order keeps adjacent series
+     distinguishable for color-blind readers. For scatter/bubble/map, use at
+     most the first 3. In light mode chart-3/4/5 are below 3:1 against the
+     chart background: charts using them must show labels or a table.
+     Red chart-8 and `danger` are the same hue family: keep status cues
+     (icon + label) visually separate from series. */
+  --color-chart-1: var(--zc-chart-1);
+  --color-chart-2: var(--zc-chart-2);
+  --color-chart-3: var(--zc-chart-3);
+  --color-chart-4: var(--zc-chart-4);
+  --color-chart-5: var(--zc-chart-5);
+  --color-chart-6: var(--zc-chart-6);
+  --color-chart-7: var(--zc-chart-7);
+  --color-chart-8: var(--zc-chart-8);
+
+  /* Diverging: blue <-> red with a neutral gray midpoint. */
+  --color-diverging-neg: var(--zc-chart-8);
+  --color-diverging-mid: var(--zc-diverging-mid);
+  --color-diverging-pos: var(--zc-chart-1);
+
+  /* Mode-dependent shadows. Dark mode relies on borders more than shadows,
+     since a dark shadow barely shows on a near-black page. */
+  --shadow-card: var(--zc-shadow-card); /* resting card */
+  --shadow-card-hover: var(--zc-shadow-card-hover); /* hovered / interactive card */
+  --shadow-accent:
+    0 1px 2px rgb(0 0 0 / 0.07), 0 2px 6px color-mix(in srgb, var(--zc-accent) 28%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.18); /* primary button */
+  --shadow-accent-hover:
+    0 2px 4px rgb(0 0 0 / 0.08), 0 4px 12px color-mix(in srgb, var(--zc-accent) 40%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+
+    --zc-page: #f8fafc;
+    --zc-card: #ffffff;
+    --zc-elevated: #ffffff;
+    --zc-field: #f1f5f9;
+    --zc-hover: #dcf4ea;
+    --zc-overlay: rgb(0 0 0 / 0.25);
+
+    --zc-ink: #0f172a;
+    --zc-ink-body: #334155;
+    --zc-ink-muted: #64748b;
+    --zc-ink-faint: #94a3b8;
+
+    --zc-line: #e2e8f0;
+    --zc-line-strong: #cbd5e1;
+
+    --zc-accent: #059669;
+    --zc-accent-strong: #047857;
+    --zc-accent-soft: #ecfdf5;
+    --zc-on-accent: #ffffff;
+
+    --zc-success: #166534;
+    --zc-success-soft: #dcfce7;
+    --zc-success-line: #86efac;
+    --zc-warning: #b45309;
+    --zc-warning-soft: #fef3c7;
+    --zc-warning-line: #d97706;
+    --zc-danger: #991b1b;
+    --zc-danger-soft: #fee2e2;
+    --zc-danger-line: #fca5a5;
+
+    --zc-chart-bg: #ffffff;
+    --zc-grid: #cbd5e1;
+    --zc-band: rgb(0 0 0 / 0.05);
+    --zc-axis: #cbd5e1;
+    --zc-axis-label: #64748b;
+    --zc-axis-title: #475569;
+    --zc-diverging-mid: #f0efec;
+
+    --zc-chart-1: #2a78d6; /* blue */
+    --zc-chart-2: #eb6834; /* orange */
+    --zc-chart-3: #1baf7a; /* aqua */
+    --zc-chart-4: #eda100; /* yellow */
+    --zc-chart-5: #e87ba4; /* magenta */
+    --zc-chart-6: #008300; /* green */
+    --zc-chart-7: #4a3aa7; /* violet */
+    --zc-chart-8: #e34948; /* red */
+
+    --zc-scrollbar-thumb: #cbd5e1;
+    --zc-scrollbar-thumb-hover: #94a3b8;
+    --zc-scrollbar-track: #f1f5f9;
+
+    --zc-shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+    --zc-shadow-card-hover: 0 4px 12px rgb(15 23 42 / 0.08), 0 2px 4px rgb(15 23 42 / 0.05);
+  }
+
+  /* Dark values are declared twice: OS preference (unless forced light)
+     and explicit data-theme="dark". Keep both blocks identical. */
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme='light'])) {
+      color-scheme: dark;
+
+      --zc-page: #0a0a0a;
+      --zc-card: #151515;
+      --zc-elevated: #1f1f1f;
+      --zc-field: #1f1f1f;
+      --zc-hover: #223830;
+      --zc-overlay: rgb(0 0 0 / 0.6);
+
+      --zc-ink: #ffffff;
+      --zc-ink-body: #ededed;
+      --zc-ink-muted: #8c8c8c;
+      --zc-ink-faint: #707070;
+
+      --zc-line: #2b2b2b;
+      --zc-line-strong: #3a3a3a;
+
+      --zc-accent: #34d399;
+      --zc-accent-strong: #6ee7b7;
+      --zc-accent-soft: rgb(52 211 153 / 0.18);
+      --zc-on-accent: #06281c;
+
+      --zc-success: #86efac;
+      --zc-success-soft: #052e16;
+      --zc-success-line: #16a34a;
+      --zc-warning: #fde68a;
+      --zc-warning-soft: #422006;
+      --zc-warning-line: #d97706;
+      --zc-danger: #fca5a5;
+      --zc-danger-soft: #450a0a;
+      --zc-danger-line: #dc2626;
+
+      --zc-chart-bg: #0a0a0a;
+      --zc-grid: #2b2b2b;
+      --zc-band: rgb(255 255 255 / 0.06);
+      --zc-axis: #3a3a3a;
+      --zc-axis-label: #8c8c8c;
+      --zc-axis-title: #a3a3a3;
+      --zc-diverging-mid: #383835;
+
+      --zc-chart-1: #3987e5;
+      --zc-chart-2: #d95926;
+      --zc-chart-3: #199e70;
+      --zc-chart-4: #c98500;
+      --zc-chart-5: #d55181;
+      --zc-chart-6: #008300;
+      --zc-chart-7: #9085e9;
+      --zc-chart-8: #e66767;
+
+      --zc-scrollbar-thumb: #3a3a3a;
+      --zc-scrollbar-thumb-hover: #4d4d4d;
+      --zc-scrollbar-track: #151515;
+
+      --zc-shadow-card: 0 1px 2px rgb(0 0 0 / 0.5);
+      --zc-shadow-card-hover: 0 6px 16px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+    }
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+
+    --zc-page: #0a0a0a;
+    --zc-card: #151515;
+    --zc-elevated: #1f1f1f;
+    --zc-field: #1f1f1f;
+    --zc-hover: #223830;
+    --zc-overlay: rgb(0 0 0 / 0.6);
+
+    --zc-ink: #ffffff;
+    --zc-ink-body: #ededed;
+    --zc-ink-muted: #8c8c8c;
+    --zc-ink-faint: #707070;
+
+    --zc-line: #2b2b2b;
+    --zc-line-strong: #3a3a3a;
+
+    --zc-accent: #34d399;
+    --zc-accent-strong: #6ee7b7;
+    --zc-accent-soft: rgb(52 211 153 / 0.18);
+    --zc-on-accent: #06281c;
+
+    --zc-success: #86efac;
+    --zc-success-soft: #052e16;
+    --zc-success-line: #16a34a;
+    --zc-warning: #fde68a;
+    --zc-warning-soft: #422006;
+    --zc-warning-line: #d97706;
+    --zc-danger: #fca5a5;
+    --zc-danger-soft: #450a0a;
+    --zc-danger-line: #dc2626;
+
+    --zc-chart-bg: #0a0a0a;
+    --zc-grid: #2b2b2b;
+    --zc-band: rgb(255 255 255 / 0.06);
+    --zc-axis: #3a3a3a;
+    --zc-axis-label: #8c8c8c;
+    --zc-axis-title: #a3a3a3;
+    --zc-diverging-mid: #383835;
+
+    --zc-chart-1: #3987e5;
+    --zc-chart-2: #d95926;
+    --zc-chart-3: #199e70;
+    --zc-chart-4: #c98500;
+    --zc-chart-5: #d55181;
+    --zc-chart-6: #008300;
+    --zc-chart-7: #9085e9;
+    --zc-chart-8: #e66767;
+
+    --zc-scrollbar-thumb: #3a3a3a;
+    --zc-scrollbar-thumb-hover: #4d4d4d;
+    --zc-scrollbar-track: #151515;
+
+    --zc-shadow-card: 0 1px 2px rgb(0 0 0 / 0.5);
+    --zc-shadow-card-hover: 0 6px 16px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+  }
+
+  /* User text-size preference scales every rem-based token. */
+  html {
+    font-size: calc(100% * var(--a11y-font-scale, 1));
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-page font-sans text-body text-ink-body antialiased;
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--zc-scrollbar-thumb) var(--zc-scrollbar-track);
+  }
+}
+
+/* ===========================================================================
+ * Text styles that need more than a size (uppercase labels)
+ * ======================================================================== */
+
+/* Form field label: small, uppercase, muted. */
+@utility field-label {
+  @apply text-label text-ink-muted uppercase;
+}
+
+/* Section heading inside cards/panels: uppercase, heading color. */
+@utility section-label {
+  @apply text-small font-semibold tracking-[0.05em] text-ink uppercase;
+}

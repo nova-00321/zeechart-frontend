@@ -5,10 +5,10 @@
 Round 2 of the UI primitives (round 1, buttons/badges/dropdown, merged as PR #36). The
 user asked for **Input, Toggle, DatePicker and DateRangePicker**, each drafted file shown
 in full. The user
-already started `src/components/ui/DatePicker.tsx` (a plain button + empty popup with
-"Calendar goes here") and dropped `<DatePicker/>` at the bottom of `/token-sample`.
+already started `src/shared/ui/components/DatePicker.tsx` (a plain button + empty popup with
+"Calendar goes here") and dropped `<DatePicker/>` at the bottom of `/style-guide`.
 This plan completes that draft and adds the other two, built only on the design tokens,
-accessible, and documented on `/token-sample` like round 1.
+accessible, and documented on `/style-guide` like round 1.
 
 Rules carried over: work on the current branch `feat/34-UI-primitive-input-datePicker-toggle`
 (based on develop after PR #36); **never commit or push**.
@@ -43,7 +43,7 @@ Then implement the files below.
   Esc / outside click mid-way keeps the previous value. Footer text says
   "Pick a start date" / "Pick an end date".
 - Calendar styles, date formatting and the calendar icon are shared by both pickers:
-  `src/components/ui/calendar.ts` and `CalendarIcon.tsx`.
+  `src/shared/ui/lib/calendar.ts` and `CalendarIcon.tsx`.
 - Switch colors use existing tokens only, checked for ≥ 3:1 (non-text) in both modes:
   off = `field` track + `line-strong` border + `ink-muted` thumb (4.3 / 5.2),
   on = `accent` track + `on-accent` thumb (3.77 / 8.23).
@@ -55,18 +55,18 @@ Then implement the files below.
 | `src/styles/forms.css`                          | new                | `input*`, `field*`, `switch*` classes                               |
 | `src/styles/overlays.css`                       | edit               | add `surface-popover` (date picker popup)                           |
 | `src/index.css`                                 | edit               | import `forms.css`                                                  |
-| `src/components/ui/use-field-ids.ts`            | new                | ids for label / hint / error wiring                                 |
-| `src/components/ui/Field.tsx`                   | new                | label + control + hint + error layout                               |
-| `src/components/ui/Input.tsx`                   | new                | `<Input>`                                                           |
-| `src/components/ui/Toggle.tsx`                  | new                | `<Toggle>` (Radix Switch)                                           |
-| `src/components/ui/calendar.ts`                 | new                | shared calendar classes, date format, min/max → disabled days       |
-| `src/components/ui/CalendarIcon.tsx`            | new                | shared trigger icon                                                 |
-| `src/components/ui/DatePicker.tsx`              | replace user draft | `<DatePicker>` (Radix Popover + DayPicker)                          |
-| `src/components/ui/DateRangePicker.tsx`         | new                | `<DateRangePicker>` (two months, start → end)                       |
-| `src/pages/TokenSample/InputsSection.tsx`       | new                | showcase                                                            |
-| `src/pages/TokenSample/TogglesSection.tsx`      | new                | showcase                                                            |
-| `src/pages/TokenSample/DatePickerSection.tsx`   | new                | showcase (single + range)                                           |
-| `src/pages/TokenSample/index.tsx`               | edit               | nav + sections; remove stray `<DatePicker/>` and old input specimen |
+| `src/shared/ui/hooks/use-field-ids.ts`          | new                | ids for label / hint / error wiring                                 |
+| `src/shared/ui/components/Field.tsx`            | new                | label + control + hint + error layout                               |
+| `src/shared/ui/components/Input.tsx`            | new                | `<Input>`                                                           |
+| `src/shared/ui/components/Toggle.tsx`           | new                | `<Toggle>` (Radix Switch)                                           |
+| `src/shared/ui/lib/calendar.ts`                 | new                | shared calendar classes, date format, min/max → disabled days       |
+| `src/shared/ui/components/CalendarIcon.tsx`     | new                | shared trigger icon                                                 |
+| `src/shared/ui/components/DatePicker.tsx`       | replace user draft | `<DatePicker>` (Radix Popover + DayPicker)                          |
+| `src/shared/ui/components/DateRangePicker.tsx`  | new                | `<DateRangePicker>` (two months, start → end)                       |
+| `src/pages/StyleGuide/InputsSection.tsx`        | new                | showcase                                                            |
+| `src/pages/StyleGuide/TogglesSection.tsx`       | new                | showcase                                                            |
+| `src/pages/StyleGuide/DatePickerSection.tsx`    | new                | showcase (single + range)                                           |
+| `src/pages/StyleGuide/index.tsx`                | edit               | nav + sections; remove stray `<DatePicker/>` and old input specimen |
 | `package.json` / lock                           | edit               | `npm install react-day-picker`                                      |
 | `docs/ui-primitives-input-toggle-datepicker.md` | new                | this plan, for review                                               |
 
@@ -85,7 +85,7 @@ Then implement the files below.
  *   <input class="input" aria-invalid="true" /> error state
  *   <div class="field"><label class="field-label">…</label> <input class="input"> <p class="field-hint">…</p></div>
  *
- * React wrappers: src/components/ui/Input.tsx, Toggle.tsx, DatePicker.tsx.
+ * React wrappers: src/shared/ui/components/Input.tsx, Toggle.tsx, DatePicker.tsx.
  */
 
 @utility input {
@@ -276,7 +276,7 @@ Then implement the files below.
 @import './styles/overlays.css';
 ```
 
-### `src/components/ui/use-field-ids.ts` (new)
+### `src/shared/ui/hooks/use-field-ids.ts` (new)
 
 ```ts
 import { useId } from 'react';
@@ -306,7 +306,7 @@ export function useFieldIds({ id, hasHint, hasError, describedBy }: Options) {
 }
 ```
 
-### `src/components/ui/Field.tsx` (new)
+### `src/shared/ui/components/Field.tsx` (new)
 
 ```tsx
 import type { ReactNode } from 'react';
@@ -360,7 +360,7 @@ export function Field({
 }
 ```
 
-### `src/components/ui/Input.tsx` (new)
+### `src/shared/ui/components/Input.tsx` (new)
 
 ```tsx
 import type { InputHTMLAttributes, ReactNode, Ref } from 'react';
@@ -430,7 +430,7 @@ export function Input({
 }
 ```
 
-### `src/components/ui/Toggle.tsx` (new)
+### `src/shared/ui/components/Toggle.tsx` (new)
 
 ```tsx
 import { Switch } from 'radix-ui';
@@ -509,7 +509,7 @@ export function Toggle({
 }
 ```
 
-### `src/components/ui/calendar.ts` (new, shared by both pickers)
+### `src/shared/ui/lib/calendar.ts` (new, shared by both pickers)
 
 ```ts
 import type { ClassNames, Matcher } from 'react-day-picker';
@@ -569,7 +569,7 @@ export const RANGE_CALENDAR_CLASSES: Partial<ClassNames> = {
 };
 ```
 
-### `src/components/ui/CalendarIcon.tsx` (new)
+### `src/shared/ui/components/CalendarIcon.tsx` (new)
 
 ```tsx
 /** Calendar glyph for date-picker triggers (decorative). */
@@ -590,7 +590,7 @@ export function CalendarIcon() {
 }
 ```
 
-### `src/components/ui/DatePicker.tsx` (replaces the user's draft)
+### `src/shared/ui/components/DatePicker.tsx` (replaces the user's draft)
 
 Keeps the draft's idea (trigger button + popup) and fills in the calendar.
 
@@ -698,7 +698,7 @@ export function DatePicker({
 }
 ```
 
-### `src/components/ui/DateRangePicker.tsx` (new)
+### `src/shared/ui/components/DateRangePicker.tsx` (new)
 
 ```tsx
 import { Popover } from 'radix-ui';
@@ -837,7 +837,7 @@ export function DateRangePicker({
 }
 ```
 
-### `src/pages/TokenSample/InputsSection.tsx` (new)
+### `src/pages/StyleGuide/InputsSection.tsx` (new)
 
 ```tsx
 import { useState } from 'react';
@@ -854,8 +854,8 @@ export default function InputsSection() {
       title="Input"
       description={
         <>
-          React component <code className="font-mono">src/components/ui/Input.tsx</code>: label,
-          hint and error are connected for screen readers automatically. It's built on the{' '}
+          React component <code className="font-mono">src/shared/ui/components/Input.tsx</code>:
+          label, hint and error are connected for screen readers automatically. It's built on the{' '}
           <code className="font-mono">input</code> class (
           <code className="font-mono">src/styles/forms.css</code>), which also works on plain{' '}
           <code className="font-mono">&lt;input&gt;</code>,{' '}
@@ -952,7 +952,7 @@ export default function InputsSection() {
 }
 ```
 
-### `src/pages/TokenSample/TogglesSection.tsx` (new)
+### `src/pages/StyleGuide/TogglesSection.tsx` (new)
 
 ```tsx
 import { useState } from 'react';
@@ -970,8 +970,8 @@ export default function TogglesSection() {
       title="Toggle"
       description={
         <>
-          React component <code className="font-mono">src/components/ui/Toggle.tsx</code> (Radix
-          Switch). Space or Enter toggles it, and screen readers announce on/off. Use it for
+          React component <code className="font-mono">src/shared/ui/components/Toggle.tsx</code>{' '}
+          (Radix Switch). Space or Enter toggles it, and screen readers announce on/off. Use it for
           settings that apply immediately.
         </>
       }
@@ -1014,7 +1014,7 @@ export default function TogglesSection() {
 }
 ```
 
-### `src/pages/TokenSample/DatePickerSection.tsx` (new)
+### `src/pages/StyleGuide/DatePickerSection.tsx` (new)
 
 ```tsx
 import { useState } from 'react';
@@ -1047,7 +1047,8 @@ export default function DatePickerSection() {
       title="Date picker & date range picker"
       description={
         <>
-          React components <code className="font-mono">src/components/ui/DatePicker.tsx</code> and{' '}
+          React components{' '}
+          <code className="font-mono">src/shared/ui/components/DatePicker.tsx</code> and{' '}
           <code className="font-mono">DateRangePicker.tsx</code> (Radix Popover + react-day-picker,
           shared styles in <code className="font-mono">calendar.ts</code>). Triggers use the{' '}
           <code className="font-mono">input</code> class, popups use{' '}
@@ -1151,7 +1152,7 @@ export default function DatePickerSection() {
 }
 ```
 
-### `src/pages/TokenSample/index.tsx` (edit)
+### `src/pages/StyleGuide/index.tsx` (edit)
 
 - Imports: remove `import { DatePicker } from '../../components/ui/DatePicker';`;
   add `InputsSection`, `TogglesSection`, `DatePickerSection`.
@@ -1219,10 +1220,10 @@ Differences from the drafted code above, found while testing in the browser:
 3. **Token page:** the three date pickers in "Limits, hint, error & disabled" are
    wrapped in a top-aligned row, because fields with a hint, an error or neither have
    different heights and the specimen row centers them.
-4. `src/components/ui/DatePicker.tsx` was created fresh: the user's draft file had
+4. `src/shared/ui/components/DatePicker.tsx` was created fresh: the user's draft file had
    already been removed from the working tree.
 5. **Default range and no length limit (follow-up request).** New helpers in
-   `src/components/ui/calendar.ts`: `startOfToday()`, `addMonths(date, n)` (clamps to the
+   `src/shared/ui/lib/calendar.ts`: `startOfToday()`, `addMonths(date, n)` (clamps to the
    month's last day, e.g. Jan 31 → Feb 28) and `defaultDateRange()` = today → one month
    later. Use it as the initial state: `useState(defaultDateRange)`. The picker itself
    never limited the range length (two months are only the visible window; page with

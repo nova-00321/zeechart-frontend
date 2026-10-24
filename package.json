@@ -15,8 +15,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -b",
     "prepare": "husky",
-    "api:types": "openapi-typescript ../backend/openapi.json -o src/api/schema.d.ts",
-    "api:types:live": "openapi-typescript http://localhost:3000/docs-json -o src/api/schema.d.ts"
+    "api:types": "openapi-typescript ../backend/openapi.json -o src/shared/api/types/schema.d.ts",
+    "api:types:live": "openapi-typescript http://localhost:3000/docs-json -o src/shared/api/types/schema.d.ts"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [

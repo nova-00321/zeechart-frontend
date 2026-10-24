@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router';
-import { useAppStore } from '../../store/app-store';
+import { useAppStore } from '../../shared/store/app-store';
 
 // Any address the app doesn't have. Says which one, and offers a way on: the board when signed
 // in, Sign in otherwise, or back to the page before.

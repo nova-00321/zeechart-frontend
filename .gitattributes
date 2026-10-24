@@ -1,2 +1,2 @@
 # Generated from backend OpenAPI (npm run api:types)
-src/api/schema.d.ts linguist-generated=true
+src/shared/api/types/schema.d.ts linguist-generated=true
