@@ -17,9 +17,9 @@ globalThis.removeEventListener ??= () => undefined;
 };
 (globalThis as { navigator?: unknown }).navigator ??= { userAgent: 'node' };
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import Konva from 'konva';
-import { installChartPatches } from './chart-konva';
+import { barLabels, fitLabel, installChartPatches, labelOf } from './chart-konva';
 
 /** A drawing context that accepts every call and draws nothing. */
 const context = (): Konva.Context => {
@@ -54,5 +54,45 @@ describe("the chart's links", () => {
     group.add(line);
     draw(line);
     expect(line.draggable()).toBe(true);
+  });
+});
+
+describe("a bar's label (#102)", () => {
+  // The maps are the module's own (shared by every test here): left as they were found.
+  afterEach(() => {
+    barLabels.names.clear();
+    barLabels.groupProgress.clear();
+  });
+
+  it("a group's says its progress too (its bracket has no fill to show it)", () => {
+    barLabels.names.set('g', 'Phase 1');
+    barLabels.groupProgress.set('g', 50);
+    expect(labelOf('g')).toBe('Phase 1 · 50%');
+    barLabels.groupProgress.set('g', 0);
+    expect(labelOf('g')).toBe('Phase 1 · 0%');
+  });
+
+  it("a task's is its name alone (its bar shows its progress), and no name is no label", () => {
+    barLabels.names.set('t', 'Design');
+    expect(labelOf('t')).toBe('Design');
+    expect(labelOf('nothing')).toBeUndefined();
+  });
+});
+
+describe('a label beside its bar (#102)', () => {
+  // 10 px a character, as if drawn.
+  const measure = (text: string) => text.length * 10;
+
+  it("keeps a long group name's progress whole: the name is shortened instead", () => {
+    const shown = fitLabel('Discovery, research and interviews', ' · 50%', 200, measure);
+    expect(shown.endsWith('… · 50%')).toBe(true);
+    expect(measure(shown)).toBeLessThanOrEqual(200);
+  });
+
+  it('leaves a label that fits as it is, and a task (no suffix) to the canvas\'s own "…"', () => {
+    expect(fitLabel('Phase 1', ' · 50%', 200, measure)).toBe('Phase 1 · 50%');
+    expect(fitLabel('A very long task name that will not fit', '', 100, measure)).toBe(
+      'A very long task name that will not fit',
+    );
   });
 });

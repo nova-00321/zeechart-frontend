@@ -83,8 +83,18 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   );
 
   const trimmed = name.trim();
+  // A group's progress is the average of its tasks, kept by the server (backend #80): shown, not
+  // typed, and never sent. It is a group when it is chosen as one here (the type is saved first),
+  // or when someone else made it one meanwhile and this dialog keeps the type it opened with (then
+  // no type change is sent, and a progress would be refused).
+  const progressComputed = type === 'group' || (task.type === 'group' && type === opened.type);
+  // What the server has or will set: a group's own (`task` is the live row), or 0% for a task made a
+  // group here (a task holds no tasks, and a group with none is 0%).
+  const groupProgress = task.type === 'group' ? task.progress : 0;
   const percent = Number(progress);
-  const progressOk = progress !== '' && Number.isInteger(percent) && percent >= 0 && percent <= 100;
+  const progressOk =
+    progressComputed ||
+    (progress !== '' && Number.isInteger(percent) && percent >= 0 && percent <= 100);
   const isMilestone = type === 'milestone';
   const startIso = start ? toIsoDate(start) : '';
   // A milestone is one day: its end is its start.
@@ -109,7 +119,7 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
     if (startIso !== opened.startDate.slice(0, 10)) patch.startDate = startIso;
     if (endIso !== opened.endDate.slice(0, 10)) patch.endDate = endIso;
     if (priority !== opened.priority) patch.priority = priority;
-    if (percent !== opened.progress) patch.progress = percent;
+    if (!progressComputed && percent !== opened.progress) patch.progress = percent;
     if (notes.trim() !== (opened.description ?? '')) patch.description = notes.trim();
     return patch;
   };
@@ -292,7 +302,12 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
                   label="Type"
                   value={type}
                   options={TYPES}
-                  onChange={setType}
+                  onChange={(next) => {
+                    // Back from a group to a task: the field starts at the group's progress now, so
+                    // what is shown is what is kept.
+                    if (next !== 'group' && progressComputed) setProgress(String(task.progress));
+                    setType(next);
+                  }}
                   pressed={() => 'border-accent bg-accent-soft text-accent-strong'}
                 />
                 {task.type === 'group' && type !== 'group' && hasChildren && (
@@ -304,17 +319,28 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <Input
-                label={`Progress ${progressOk ? percent : 0}%`}
-                size="sm"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={100}
-                value={progress}
-                error={progressOk ? undefined : 'A whole number from 0 to 100.'}
-                onChange={(event) => setProgress(event.target.value)}
-              />
+              {progressComputed ? (
+                <Input
+                  label={`Progress ${groupProgress}%`}
+                  size="sm"
+                  type="number"
+                  value={groupProgress}
+                  readOnly
+                  hint="The average of its tasks"
+                />
+              ) : (
+                <Input
+                  label={`Progress ${progressOk ? percent : 0}%`}
+                  size="sm"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={progress}
+                  error={progressOk ? undefined : 'A whole number from 0 to 100.'}
+                  onChange={(event) => setProgress(event.target.value)}
+                />
+              )}
               <div className="flex flex-col gap-1">
                 <Select
                   label="Parent"

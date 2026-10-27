@@ -17,6 +17,11 @@ export const barLabels = {
   names: new Map<string, string>(),
   /** The color of each task, by task id (a milestone's diamond is kept in this color, see below). */
   colors: new Map<string, string>(),
+  /**
+   * Each group's progress, by task id: the average of its tasks (backend #80). A group is drawn as a
+   * bracket, with no fill to show it, so its label says it: "Phase 1 · 50%" (#102).
+   */
+  groupProgress: new Map<string, number>(),
   ink: '#111827',
   halo: '#ffffff',
   /** The names' font size: smaller when the rows are half height (the toolbar's Half switch). */
@@ -25,6 +30,35 @@ export const barLabels = {
   barHeight: 20,
   rowHeight: 44,
 };
+
+/** What a bar's label says: its name, and for a group its progress too. Nothing for no name. */
+export function labelOf(taskId: string): string | undefined {
+  const name = barLabels.names.get(taskId);
+  return name && name + progressSuffix(taskId);
+}
+
+/** " · 50%" for a group (see groupProgress), nothing for a task. */
+const progressSuffix = (taskId: string) => {
+  const progress = barLabels.groupProgress.get(taskId);
+  return progress === undefined ? '' : ` · ${progress}%`;
+};
+
+/**
+ * A label that must fit in `max` (beside a bar): the name is shortened ("…"), never the suffix, so a
+ * group's progress always shows. `measure` gives a text's width as the canvas draws it.
+ */
+export function fitLabel(
+  name: string,
+  suffix: string,
+  max: number,
+  measure: (text: string) => number,
+): string {
+  const full = name + suffix;
+  if (!suffix || measure(full) <= max) return full;
+  let cut = name;
+  while (cut.length > 1 && measure(`${cut}…${suffix}`) > max) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…${suffix}`;
+}
 
 const LINK_PREFIX = 'link-group-';
 const BAR_PREFIX = 'chart-slider-bar-';
@@ -293,7 +327,7 @@ function syncLabels(layer: Konva.Layer) {
     const slider = (group as Konva.Group).getChildren()[0] as Konva.Group | undefined;
     const labelId = `${LABEL_PREFIX}${taskId}`;
     const existing = slider?.findOne(`#${labelId}`) as Konva.Text | undefined;
-    const name = barLabels.names.get(taskId);
+    const name = labelOf(taskId);
     const body = slider?.getChildren()[0];
     // A milestone's diamond gets its fill when the chart first draws it and never again, so a new
     // color of the task would not show. Put the task's color on it at every draw.
@@ -356,10 +390,18 @@ function syncLabels(layer: Konva.Layer) {
         strokeWidth: 0,
       });
     } else {
-      // Not enough room on the bar: to its right, with a halo so lines under it stay readable.
+      // Not enough room on the bar: to its right, with a halo so lines under it stay readable. A
+      // long name is shortened there, but a group's progress after it stays whole (#102).
+      const shown = fitLabel(
+        barLabels.names.get(taskId) ?? name,
+        progressSuffix(taskId),
+        OUTSIDE_LABEL_MAX,
+        (text) => Math.ceil(label.measureSize(text).width) + 1,
+      );
+      if (shown !== name) label.text(shown);
       label.setAttrs({
         x: barWidth + 8,
-        width: Math.min(textWidth, OUTSIDE_LABEL_MAX),
+        width: Math.min(Math.ceil(label.measureSize(shown).width) + 1, OUTSIDE_LABEL_MAX),
         y: 0,
         height: slider.height(),
         fill: barLabels.ink,

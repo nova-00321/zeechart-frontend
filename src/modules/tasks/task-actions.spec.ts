@@ -152,6 +152,25 @@ describe('updateTask', () => {
     expect(api.listTasks).toHaveBeenCalledWith(PROJECT);
   });
 
+  it("reloads after a new progress of a task in a group, when the answer can't carry its groups (#102)", async () => {
+    const store = makeStore([task('G', { type: 'group' }), task('A', { parentId: 'G' })]);
+    // No changed rows in the answer (too many to send): the group's new average isn't in it.
+    api.updateTask.mockResolvedValue(task('A', { parentId: 'G', progress: 100 }));
+
+    await store.getState().updateTask('A', { progress: 100 });
+
+    expect(api.listTasks).toHaveBeenCalledWith(PROJECT);
+  });
+
+  it('no reload for a new progress of a top-level task: no group to follow it', async () => {
+    const store = makeStore([task('A')]);
+    api.updateTask.mockResolvedValue(task('A', { progress: 100 }));
+
+    await store.getState().updateTask('A', { progress: 100 });
+
+    expect(api.listTasks).not.toHaveBeenCalled();
+  });
+
   it('tells the caller when the save was refused because someone else changed the task', async () => {
     const store = makeStore([task('A')]);
     api.updateTask.mockRejectedValue(new ConflictError('Bob changed it meanwhile'));
@@ -801,6 +820,25 @@ describe('duplicateTask', () => {
     expect(api.moveTask).toHaveBeenCalledWith('copy1', null, 1);
     expect(store.getState().tasksBusy).toBe(false);
     expect(toasts()).toEqual(['success: Task duplicated']);
+  });
+
+  it('copies a group without its progress (the server sets it: backend #80), its tasks with theirs', async () => {
+    const store = makeStore([
+      task('G', { type: 'group', order: 1, progress: 60 }),
+      task('G1', { parentId: 'G', name: 'Child', progress: 40 }),
+    ]);
+    let next = 0;
+    api.createTask.mockImplementation((body) =>
+      Promise.resolve(task(`copy${++next}`, { name: body.name, parentId: body.parentId ?? null })),
+    );
+    api.moveTask.mockResolvedValue(task('copy1'));
+    api.listTasks.mockResolvedValue([]);
+
+    expect(await store.getState().duplicateTask('G')).toBe(true);
+
+    const [groupBody, childBody] = api.createTask.mock.calls.map(([body]) => body);
+    expect(groupBody).not.toHaveProperty('progress');
+    expect(childBody).toMatchObject({ name: 'Child', progress: 40 });
   });
 
   it('on failure says so and can be tried again', async () => {

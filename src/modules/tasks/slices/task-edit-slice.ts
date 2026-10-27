@@ -49,13 +49,14 @@ export const createTaskEditSlice: StateCreator<
         await send('patch', ROUTES.tasks.byId, { params: { path: { id } }, body: patch }),
       );
       set((state) => ({ tasks: state.tasks.map((task) => (task.id === saved.id ? saved : task)) }));
-      // New dates can move other tasks (a group's tasks, the successors of a linked task): the
-      // answer has them (backend #75). When it doesn't (too many), they are loaded again.
-      if (
-        !get().applyTaskChanges(saved.projectId, changes) &&
-        (patch.startDate || patch.endDate) &&
-        (saved.type === 'group' || saved.parentId || get().dependencies.length > 0)
-      ) {
+      // New dates can move other tasks (a group's tasks, the successors of a linked task), and a
+      // new progress changes the groups above (their average, backend #80): the answer has them
+      // (backend #75). When it doesn't (too many), they are loaded again.
+      const movesOthers =
+        ((patch.startDate || patch.endDate) &&
+          (saved.type === 'group' || saved.parentId || get().dependencies.length > 0)) ||
+        (patch.progress !== undefined && saved.parentId);
+      if (!get().applyTaskChanges(saved.projectId, changes) && movesOthers) {
         void get().refreshTasks();
       }
       return true;
