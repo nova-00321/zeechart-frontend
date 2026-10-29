@@ -22,9 +22,11 @@ export function useCanvasLabels(
     for (const link of dependencies) if (link.lagDays) linkLags.set(link.id, link.lagDays);
     barLabels.names.clear();
     barLabels.colors.clear();
+    barLabels.groupProgress.clear();
     for (const task of tasks) {
       barLabels.names.set(task.id, task.name);
       barLabels.colors.set(task.id, task.color);
+      if (task.type === 'group') barLabels.groupProgress.set(task.id, task.progress);
     }
     barLabels.ink = colors.ink;
     barLabels.halo = colors.card;

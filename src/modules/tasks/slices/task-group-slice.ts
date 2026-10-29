@@ -41,7 +41,8 @@ export const createTaskGroupSlice: StateCreator<
             type: source.type as TaskType,
             startDate: source.startDate.slice(0, 10),
             endDate: source.endDate.slice(0, 10),
-            progress: source.progress,
+            // A group's is the average of its tasks (backend #80): the server sets it.
+            ...(source.type === 'group' ? {} : { progress: source.progress }),
             priority: source.priority as TaskPriority,
             color: source.color,
             projectId: tasksProjectId,
