@@ -841,6 +841,28 @@ describe('duplicateTask', () => {
     expect(childBody).toMatchObject({ name: 'Child', progress: 40 });
   });
 
+  it('keeps copied names within 40 characters, which the server holds new tasks to (#104)', async () => {
+    const store = makeStore([
+      // 34 characters: " (copy)" made it 41 before #104, and the server refused the copy.
+      task('G', { type: 'group', order: 1, name: 'g'.repeat(34) }),
+      // A child named before the limit (60 characters).
+      task('G1', { parentId: 'G', name: 'c'.repeat(60) }),
+    ]);
+    let next = 0;
+    api.createTask.mockImplementation((body) =>
+      Promise.resolve(task(`copy${++next}`, { name: body.name, parentId: body.parentId ?? null })),
+    );
+    api.moveTask.mockResolvedValue(task('copy1'));
+    api.listTasks.mockResolvedValue([]);
+
+    expect(await store.getState().duplicateTask('G')).toBe(true);
+
+    expect(api.createTask.mock.calls.map(([body]) => body.name)).toEqual([
+      `${'g'.repeat(33)} (copy)`,
+      'c'.repeat(40),
+    ]);
+  });
+
   it('on failure says so and can be tried again', async () => {
     const store = makeStore([task('A')]);
     api.createTask.mockRejectedValue(new ApiError('The server ran into a problem.', 500));

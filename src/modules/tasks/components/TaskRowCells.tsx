@@ -7,6 +7,7 @@ import { useAppStore } from '../../../shared/store/app-store';
 import { TASK_COLORS } from '../../../shared/theme/task-colors';
 import Tooltip from '../../../shared/ui/components/Tooltip';
 import { priorityClass } from '../lib/priority-style';
+import { TASK_NAME_MAX } from '../lib/task-rules';
 
 // The cells of a task row that edit in place, so a small change needs no dialog: the color dot, the
 // name, and the priority letter (TaskRow.tsx puts them in the row).
@@ -104,7 +105,7 @@ export function EditableName({
         aria-label={`Name of task ${task.name}`}
         className="input min-w-0 flex-1 input-sm"
         value={value}
-        maxLength={255}
+        maxLength={TASK_NAME_MAX}
         onChange={(event) => setValue(event.target.value)}
         onFocus={(event) => event.target.select()}
         onBlur={() => finish(true)}

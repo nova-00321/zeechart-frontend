@@ -17,6 +17,7 @@ import { parentChoices, tasksInside } from '../lib/task-parents';
 import { Choice, Labelled } from './FormBits';
 import { DeleteTasksDialog } from './TaskDialogs';
 import TaskLinksField from './TaskLinksField';
+import { nameLength, TASK_NAME_MAX } from '../lib/task-rules';
 
 // Edits one task: name, color, dates, priority, type, progress, parent group, the tasks it follows
 // (its dependencies) and notes. The form is mounted only while the dialog is open, so it starts from
@@ -83,6 +84,9 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
   );
 
   const trimmed = name.trim();
+  // A name set before the limit (#104) may stay as it is; a new or changed one must fit. maxLength
+  // stops typing past 40, but an old longer name only shortened a little would still be refused.
+  const nameTooLong = trimmed !== opened.name && nameLength(trimmed) > TASK_NAME_MAX;
   // A group's progress is the average of its tasks, kept by the server (backend #80): shown, not
   // typed, and never sent. It is a group when it is chosen as one here (the type is saved first),
   // or when someone else made it one meanwhile and this dialog keeps the type it opened with (then
@@ -131,7 +135,7 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
     type !== opened.type ||
     (parentId || null) !== opened.parentId ||
     linksChanged;
-  const canSave = changed && trimmed.length > 0 && datesOk && progressOk && !saving;
+  const canSave = changed && trimmed.length > 0 && !nameTooLong && datesOk && progressOk && !saving;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -227,7 +231,8 @@ export default function EditTaskModal({ task, onClose }: { task: Task; onClose: 
                 label="Task name"
                 size="sm"
                 value={name}
-                maxLength={255}
+                maxLength={TASK_NAME_MAX}
+                error={nameTooLong ? `Use at most ${TASK_NAME_MAX} characters.` : undefined}
                 autoComplete="off"
                 required
                 fieldClassName="min-w-0 flex-1"

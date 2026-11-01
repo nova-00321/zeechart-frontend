@@ -163,3 +163,36 @@ describe("a group's progress in the edit dialog (#102)", () => {
     expect(tasksApi.updateTask.mock.calls[0]).toEqual(['A', { progress: 55 }]);
   });
 });
+
+describe('a long task name in the edit dialog (#104)', () => {
+  // A name from before the 40-character limit (backend #81), which the server still keeps.
+  const LONG = row('Long', { name: 'z'.repeat(60) });
+  const openLong = () => {
+    useAppStore.setState({ tasks: [GROUP, A, B, LONG] });
+    return open(LONG);
+  };
+
+  it('saves another field without sending the old name, so the server does not refuse it', async () => {
+    const user = openLong();
+    await user.clear(progressField());
+    await user.type(progressField(), '30');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await vi.waitFor(() => expect(tasksApi.updateTask).toHaveBeenCalled());
+    expect(tasksApi.updateTask.mock.calls[0]).toEqual(['Long', { progress: 30 }]);
+  });
+
+  it('shows the limit and does not save when the old name is changed but still too long', async () => {
+    const user = openLong();
+    await user.type(screen.getByLabelText('Task name'), '{Backspace}');
+
+    expect(screen.getByText('Use at most 40 characters.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveProperty('disabled', true);
+    expect(tasksApi.updateTask).not.toHaveBeenCalled();
+  });
+
+  it('stops typing at 40 characters', () => {
+    open(A);
+    expect(screen.getByLabelText('Task name').getAttribute('maxlength')).toBe('40');
+  });
+});
