@@ -7,6 +7,7 @@ import type { LinksState, TaskSlice } from '../task-slice';
 import type { Task, Written } from '../../../shared/api/types';
 import { noteDeleted, splitWritten } from '../../../shared/store/row-changes';
 import { byPlace } from '../lib/task-compare';
+import { copyName, fitName } from '../lib/task-rules';
 import { refusedWhileBusy } from '../lib/task-sync';
 import { buildTaskTree, type TaskNode } from '../lib/task-tree';
 import type { TaskPriority, TaskType } from '../lib/task-options';
@@ -55,12 +56,14 @@ export const createTaskGroupSlice: StateCreator<
         set((state) => ({ tasks: [...state.tasks, copy] }));
       }
       for (const child of tasks.filter((task) => task.parentId === source.id)) {
-        await copyTree(child, copy.id, child.name);
+        // A child named before the 40-character limit (#104) is copied with its name cut to it:
+        // the copy is a new task, so the server holds it to the limit.
+        await copyTree(child, copy.id, fitName(child.name));
       }
       return copy.id;
     };
     try {
-      const copyId = await copyTree(root, root.parentId, `${root.name} (copy)`.slice(0, 255));
+      const copyId = await copyTree(root, root.parentId, copyName(root.name));
       // Right after the original, not at the end of the list.
       const level = tasks.filter((task) => task.parentId === root.parentId).sort(byPlace);
       const after = level.findIndex((task) => task.id === root.id) + 1;

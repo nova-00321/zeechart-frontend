@@ -13,6 +13,7 @@ import Input from '../../../shared/ui/components/Input';
 import Select from '../../../shared/ui/components/Select';
 import { useAppStore } from '../../../shared/store/app-store';
 import { DEFAULT_TASK_COLOR, TASK_COLORS } from '../../../shared/theme/task-colors';
+import { TASK_NAME_MAX } from '../lib/task-rules';
 
 // Adds a task to the selected project. Layout: title and Add button on top, a divider, then the
 // name and priority, the dates and type, and the color palette across the full width.
@@ -106,7 +107,7 @@ export default function AddTaskBoard() {
           size="sm"
           placeholder="Task name"
           value={name}
-          maxLength={255}
+          maxLength={TASK_NAME_MAX}
           autoComplete="off"
           required
           onChange={(event) => setName(event.target.value)}

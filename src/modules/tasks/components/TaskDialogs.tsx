@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import Input from '../../../shared/ui/components/Input';
 import Modal from '../../../shared/ui/components/Modal';
 import { useAppStore } from '../../../shared/store/app-store';
+import { TASK_NAME_MAX } from '../lib/task-rules';
 
 // The two confirmations a task action can need, shared by the task board and the chart's
 // right-click menu so both ask the same way: "Delete …?" and the name of a new group.
@@ -100,7 +101,7 @@ export function GroupTasksDialog({
           label="Group name"
           size="sm"
           value={name}
-          maxLength={255}
+          maxLength={TASK_NAME_MAX}
           autoComplete="off"
           required
           autoFocus
