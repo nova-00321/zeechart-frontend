@@ -279,7 +279,14 @@ export default function ProjectBoardSection() {
             </span>
           </Tooltip>
           <button type="submit" disabled={!canCreate} className="btn btn-primary">
-            {creating ? 'Creating…' : 'Create Project'}
+            {/* A narrow card (the board's 20–30% column, #103) has no room for "Create Project" or
+                "Creating…" next to the three icon buttons: the short label keeps the row inside
+                the card (while creating it is disabled, so it shows dimmed). 14.5rem: the full
+                row measures 225px wide, plus a few px for font differences. */}
+            <span className="@min-[14.5rem]:hidden">Create</span>
+            <span className="hidden @min-[14.5rem]:inline">
+              {creating ? 'Creating…' : 'Create Project'}
+            </span>
           </button>
           <span className="inline-flex gap-2 justify-self-start">
             <Tooltip content={archiveLabel}>
