@@ -104,3 +104,49 @@ describe('dragging an event edge', () => {
     expect(onDraft).toHaveBeenCalledTimes(1);
   });
 });
+
+// #106: no two events share a day (backend #84), so the lane is one line of full-height bars.
+describe('the events lane', () => {
+  it('draws every event on one line at full height, even two crossing during a drag', () => {
+    const other = {
+      ...EVENT,
+      id: 'e2',
+      name: 'Review',
+      startDate: '2026-11-04',
+      endDate: '2026-11-08',
+    };
+    const later = {
+      ...EVENT,
+      id: 'e3',
+      name: 'Ship',
+      startDate: '2026-11-10',
+      endDate: '2026-11-10',
+    };
+    render(
+      <EventStrip
+        layout={{
+          chart: { left: 0, top: 0, width: 900, height: 400 },
+          boxes: {
+            e1: { left: 2 * DAY, width: 3 * DAY },
+            e2: { left: 3 * DAY, width: 5 * DAY },
+            e3: { left: 9 * DAY, width: DAY },
+          },
+        }}
+        events={[EVENT, other, later]}
+        headerHeight={48}
+        rowHeight={44}
+        instanceOf={() => ({})}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onDraft={vi.fn()}
+        onCommit={vi.fn()}
+      />,
+    );
+    const bars = screen.getAllByRole('button', { name: /^Event / });
+    expect(bars.map((bar) => [bar.style.top, bar.style.height])).toEqual([
+      ['4px', '26px'],
+      ['4px', '26px'],
+      ['4px', '26px'],
+    ]);
+  });
+});
