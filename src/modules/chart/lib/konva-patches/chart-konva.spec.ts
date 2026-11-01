@@ -19,7 +19,14 @@ globalThis.removeEventListener ??= () => undefined;
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import Konva from 'konva';
-import { barLabels, fitLabel, installChartPatches, labelOf } from './chart-konva';
+import {
+  barLabels,
+  fitLabel,
+  INSIDE_MIN_BAR,
+  installChartPatches,
+  labelOf,
+  labelPlace,
+} from './chart-konva';
 
 /** A drawing context that accepts every call and draws nothing. */
 const context = (): Konva.Context => {
@@ -94,5 +101,28 @@ describe('a label beside its bar (#102)', () => {
     expect(fitLabel('A very long task name that will not fit', '', 100, measure)).toBe(
       'A very long task name that will not fit',
     );
+  });
+});
+
+describe("where a bar's label goes (#104)", () => {
+  it('puts a name that fits inside its bar, as before', () => {
+    expect(labelPlace(300, 120, false, false)).toBe('inside');
+  });
+
+  it('puts a long task name inside a wide bar, shortened, not beside it', () => {
+    // The bug: a 385 px bar with a name measured at 400 px drew the name beside the bar.
+    expect(labelPlace(385, 400, false, false)).toBe('inside-cut');
+    expect(labelPlace(INSIDE_MIN_BAR, 400, false, false)).toBe('inside-cut');
+  });
+
+  it('puts a task name beside a bar too narrow to show part of it', () => {
+    expect(labelPlace(INSIDE_MIN_BAR - 1, 400, false, false)).toBe('beside');
+  });
+
+  it('keeps groups as before: under the bracket when it fits on a full row, else beside', () => {
+    expect(labelPlace(300, 120, true, true)).toBe('under');
+    expect(labelPlace(300, 120, true, false)).toBe('beside');
+    // Never shortened inside: a group's label carries its progress, which must stay whole.
+    expect(labelPlace(385, 400, true, true)).toBe('beside');
   });
 });

@@ -315,8 +315,38 @@ function textColorFor(fill: unknown): string {
 /** A name beside its bar is cut to this width (with "…"), so it does not run across the chart. */
 const OUTSIDE_LABEL_MAX = 240;
 
+/** Room kept between a name inside its bar and each end of the bar. */
+const INSIDE_PADDING = 10;
+
 /**
- * Put each bar's name on it: inside when the whole name fits, otherwise to the right of the bar.
+ * The narrowest task bar that holds a shortened name ("Design re…") inside it (#104): with the
+ * padding, about five characters show. A narrower bar puts its name beside it.
+ */
+export const INSIDE_MIN_BAR = 60;
+
+/**
+ * Where a bar's name goes:
+ * - `inside`: the whole name fits on the bar, centred;
+ * - `inside-cut`: a task's name too long for its bar, shortened with "…" on it (a wide enough bar);
+ * - `under`: a group's name, centred under its bracket (full-height rows only);
+ * - `beside`: to the right of the bar (no room, or a group on a half-height row).
+ * Groups never use `inside-cut`: their label also carries the progress, which must stay whole.
+ */
+export function labelPlace(
+  barWidth: number,
+  textWidth: number,
+  isGroup: boolean,
+  underBracket: boolean,
+): 'inside' | 'inside-cut' | 'under' | 'beside' {
+  const fits = textWidth + 2 * INSIDE_PADDING <= barWidth;
+  if (isGroup) return fits && underBracket ? 'under' : 'beside';
+  if (fits) return 'inside';
+  return barWidth >= INSIDE_MIN_BAR ? 'inside-cut' : 'beside';
+}
+
+/**
+ * Put each bar's name on it (see labelPlace): inside when it fits, shortened inside a wide task
+ * bar, otherwise to the right of the bar.
  * Runs before a layer is drawn, so every redraw (a drag, a resize, a new zoom) has labels that
  * match the bars. A label is a child of the bar's group, so it moves with the bar.
  */
@@ -364,11 +394,11 @@ function syncLabels(layer: Konva.Layer) {
     const textWidth = Math.ceil(label.measureSize(name).width) + 1;
     const barWidth = slider.width();
     const isGroup = body.className !== 'Rect';
-    const fits = textWidth + 20 <= barWidth;
     // Under a group's bracket only on full-height rows; on half-height rows there is no room
     // under it (the name would run into the next row), so it goes to the right like a long name.
     const underBracket = isGroup && barLabels.size >= 12;
-    if (fits && underBracket) {
+    const place = labelPlace(barWidth, textWidth, isGroup, underBracket);
+    if (place === 'under') {
       // A group's bracket is a thin line: the name is centred under it.
       label.setAttrs({
         x: (barWidth - textWidth) / 2,
@@ -379,10 +409,22 @@ function syncLabels(layer: Konva.Layer) {
         stroke: undefined,
         strokeWidth: 0,
       });
-    } else if (fits && !isGroup) {
+    } else if (place === 'inside') {
       label.setAttrs({
         x: (barWidth - textWidth) / 2,
         width: textWidth,
+        y: 0,
+        height: slider.height(),
+        fill: textColorFor(body.getAttr('fill')),
+        stroke: undefined,
+        strokeWidth: 0,
+      });
+    } else if (place === 'inside-cut') {
+      // A long name on a wide bar (#104): on the bar, cut with "…" by the label's own ellipsis at
+      // the bar's width, instead of beside it.
+      label.setAttrs({
+        x: INSIDE_PADDING,
+        width: barWidth - 2 * INSIDE_PADDING,
         y: 0,
         height: slider.height(),
         fill: textColorFor(body.getAttr('fill')),
