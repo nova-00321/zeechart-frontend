@@ -32,23 +32,6 @@ function textOn(color: string): string {
   return 0.299 * r! + 0.587 * g! + 0.114 * b! < 150 ? '#ffffff' : '#111827';
 }
 
-/** Events that overlap go on separate lines of the lane; the others share the first. */
-function packLines(events: readonly ProjectEvent[]) {
-  const ends: string[] = [];
-  const line: Record<string, number> = {};
-  // The dates are compared as days: a saved event has a timestamp, one being dragged a plain day.
-  const dayOf = (date: string) => date.slice(0, 10);
-  for (const event of [...events].sort((a, b) =>
-    dayOf(a.startDate).localeCompare(dayOf(b.startDate)),
-  )) {
-    const free = ends.findIndex((end) => end < dayOf(event.startDate));
-    const index = free < 0 ? ends.length : free;
-    ends[index] = dayOf(event.endDate);
-    line[event.id] = index;
-  }
-  return { line, count: Math.max(1, ends.length) };
-}
-
 /** Moves with the chart's horizontal scroll, which the layout hook writes to the frame (--ev-x). */
 const SCROLLED_X = { transform: 'translateX(calc(var(--ev-x, 0) * -1px))' };
 
@@ -177,8 +160,9 @@ export function EventStrip({
   );
   if (!layout) return null;
   const { chart } = layout;
-  const { line, count } = packLines(events);
-  const barHeight = Math.min(26, Math.floor((rowHeight - 8 - (count - 1) * 2) / count));
+  // One line of bars: no two events share a day (backend #84), so none is drawn over another. (A
+  // bar being dragged may cross one for a moment; on drop the server pushes that one later.)
+  const barHeight = Math.min(26, rowHeight - 8);
 
   // Dragging an edge: the day boundary nearest to the pointer becomes the new start (left edge) or
   // the end of the day before it (right edge), so the bar always covers whole days, and the start
@@ -361,7 +345,7 @@ export function EventStrip({
                   style={{
                     left: box.left,
                     width: box.width,
-                    top: 4 + (line[event.id] ?? 0) * (barHeight + 2),
+                    top: 4,
                     height: barHeight,
                     backgroundColor: event.color,
                     color: textOn(event.color),
@@ -378,7 +362,7 @@ export function EventStrip({
                     onEdit(event);
                   }}
                 >
-                  {/* On a crowded lane the bars are too thin for text; the tooltip names them. */}
+                  {/* On half-height rows the bars are too thin for text; the tooltip names them. */}
                   {barHeight >= 14 && (
                     <span className="min-w-0 flex-1 truncate text-center">{event.name}</span>
                   )}

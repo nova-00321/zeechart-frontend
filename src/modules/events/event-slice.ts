@@ -12,6 +12,7 @@ import type {
 import { loadOrder } from '../../shared/store/load-order';
 import { applyRows, noteDeleted, splitWritten } from '../../shared/store/row-changes';
 import { toast } from '../../shared/store/toast-store';
+import { placedMessage, pushedCount, pushedMessage } from './lib/event-placement';
 
 export interface EventSlice {
   /** The events of `eventsProjectId`, the earliest first. */
@@ -35,7 +36,11 @@ export interface EventSlice {
    * when there were none to put (load again then).
    */
   applyEventChanges: (projectId: string, changes: RowChanges | undefined) => boolean;
-  /** Each of these resolves true when it worked; a failure is reported with a toast. */
+  /**
+   * Each of these resolves true when it worked; a failure is reported with a toast. No two events
+   * share a day (backend #84): a new event may get other days than asked, and a move or resize may
+   * push other events later. Both are put on screen at once and said in a message (#106).
+   */
   createEvent: (input: CreateEventDto) => Promise<boolean>;
   updateEvent: (id: string, patch: UpdateEventDto) => Promise<boolean>;
   deleteEvent: (id: string) => Promise<boolean>;
@@ -126,12 +131,17 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
 
   createEvent: async (input) => {
     try {
-      const [event] = splitWritten(await send('post', ROUTES.events.root, { body: input }));
+      const [event, changes] = splitWritten(
+        await send('post', ROUTES.events.root, { body: input }),
+      );
       set((state) =>
         state.eventsProjectId === event.projectId
           ? { events: [...state.events, event].sort(byStart) }
           : state,
       );
+      get().applyEventChanges(event.projectId, changes);
+      const placed = placedMessage(input, event, get().events);
+      if (placed) toast.info(placed);
       return true;
     } catch (error) {
       toast.error("Couldn't add the event", {
@@ -143,12 +153,17 @@ export const createEventSlice: StateCreator<EventSlice> = (set, get) => ({
 
   updateEvent: async (id, patch) => {
     try {
-      const [saved] = splitWritten(
+      const [saved, changes] = splitWritten(
         await send('patch', ROUTES.events.byId, { params: { path: { id } }, body: patch }),
       );
+      const before = get().events;
       set((state) => ({
         events: state.events.map((event) => (event.id === saved.id ? saved : event)).sort(byStart),
       }));
+      // The events it pushed, at once (not only when a message comes: this tab gets none).
+      get().applyEventChanges(saved.projectId, changes);
+      const pushed = pushedCount(before, changes, id);
+      if (pushed > 0) toast.info(pushedMessage(pushed));
       return true;
     } catch (error) {
       toast.error("Couldn't save the event", {
